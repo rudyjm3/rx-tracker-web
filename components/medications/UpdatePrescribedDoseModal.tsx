@@ -103,6 +103,7 @@ export function UpdatePrescribedDoseModal({
       replaces: medication.id,
       doseAmount: String(amountValue),
       doseUnit: unit.trim(),
+      startDate: startsOn,
     });
     router.push(`/medications/new?${params.toString()}`);
   }

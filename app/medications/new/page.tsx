@@ -9,9 +9,10 @@ export default async function NewMedicationPage({
     replaces?: string;
     doseAmount?: string;
     doseUnit?: string;
+    startDate?: string;
   }>;
 }) {
-  const { draft, replaces, doseAmount, doseUnit } = await searchParams;
+  const { draft, replaces, doseAmount, doseUnit, startDate } = await searchParams;
 
   return (
     <>
@@ -23,7 +24,7 @@ export default async function NewMedicationPage({
         <WizardShell
           mode="create"
           draftId={draft}
-          replaces={replaces ? { id: replaces, doseAmount, doseUnit } : undefined}
+          replaces={replaces ? { id: replaces, doseAmount, doseUnit, startDate } : undefined}
         />
       </main>
     </>
