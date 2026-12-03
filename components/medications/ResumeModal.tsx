@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { MedicationNameWithDose } from "@/components/ui/MedicationNameWithDose";
 import { cn } from "@/lib/cn";
 import { activateMedication } from "@/lib/medications";
+import { isFutureLocalDate, todayLocalDate } from "@/lib/effective-date";
 import type { Medication } from "@/lib/types/medications";
 
 const REASONS = [
@@ -35,15 +36,17 @@ export function ResumeModal({ open, onOpenChange, medication }: ResumeModalProps
   const queryClient = useQueryClient();
   const [reason, setReason] = useState<string>(REASONS[0]);
   const [comment, setComment] = useState("");
+  const [firstDay, setFirstDay] = useState(todayLocalDate());
 
   const mutation = useMutation({
-    mutationFn: () => activateMedication(medication.id, reason, comment),
+    mutationFn: () => activateMedication(medication.id, reason, comment, firstDay),
     onSuccess: () => {
       toast.success(`${medication.name} reactivated`);
       queryClient.invalidateQueries({ queryKey: ["medications"] });
       queryClient.invalidateQueries({ queryKey: ["dose-history", medication.id] });
       setComment("");
       setReason(REASONS[0]);
+      setFirstDay(todayLocalDate());
       onOpenChange(false);
     },
     onError: (err) => {
@@ -53,6 +56,10 @@ export function ResumeModal({ open, onOpenChange, medication }: ResumeModalProps
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!firstDay || isFutureLocalDate(firstDay)) {
+      toast.error("The date can't be in the future");
+      return;
+    }
     mutation.mutate();
   }
 
@@ -83,6 +90,16 @@ export function ResumeModal({ open, onOpenChange, medication }: ResumeModalProps
               </label>
             ))}
           </div>
+          <Field label="First day taking it again">
+            <input
+              type="date"
+              className={inputClass}
+              value={firstDay}
+              max={todayLocalDate()}
+              onChange={(e) => setFirstDay(e.target.value)}
+              required
+            />
+          </Field>
           <Field label="Comment (optional)">
             <textarea
               rows={3}

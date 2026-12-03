@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, inputClass } from "@/components/ui/Field";
 import { MedicationNameWithDose } from "@/components/ui/MedicationNameWithDose";
 import { updatePrescribedDose } from "@/lib/medications";
+import { isFutureLocalDate, todayLocalDate } from "@/lib/effective-date";
 import type { Medication } from "@/lib/types/medications";
 
 const doseUnits = ["mg", "mcg", "g", "mL", "tsp", "tbsp", "oz", "IU", "units", "drops", "puffs", "patches"];
@@ -38,6 +39,7 @@ export function UpdatePrescribedDoseModal({
   const [amount, setAmount] = useState(formatDoseAmount(medication.dose_amount));
   const [unit, setUnit] = useState(medication.dose_unit || "mg");
   const [reason, setReason] = useState("");
+  const [startsOn, setStartsOn] = useState(todayLocalDate());
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -46,6 +48,7 @@ export function UpdatePrescribedDoseModal({
         amount.trim() === "" ? null : Number(amount),
         unit,
         reason.trim(),
+        startsOn,
       ),
     onSuccess: async (didUpdate) => {
       toast.success(didUpdate ? "Prescribed dose updated" : "No dose change to save");
@@ -66,6 +69,10 @@ export function UpdatePrescribedDoseModal({
     const amountValue = Number(amount);
     if (!amount.trim() || !Number.isFinite(amountValue) || amountValue <= 0) {
       toast.error("New dose amount must be greater than zero");
+      return;
+    }
+    if (!startsOn || isFutureLocalDate(startsOn)) {
+      toast.error("The start date can't be in the future");
       return;
     }
     mutation.mutate();
@@ -107,6 +114,17 @@ export function UpdatePrescribedDoseModal({
                 ))}
               </select>
             </div>
+          </Field>
+
+          <Field label="Starts on">
+            <input
+              type="date"
+              className={inputClass}
+              value={startsOn}
+              max={todayLocalDate()}
+              onChange={(e) => setStartsOn(e.target.value)}
+              required
+            />
           </Field>
 
           <Field label="Reason (optional)">
