@@ -331,7 +331,7 @@ export async function deleteDoseLogsBatch(logIds: string[]): Promise<void> {
 }
 
 /**
- * Logs recorded after a medication's last day — what a backdated
+ * Taken doses logged after a medication's last day — what a backdated
  * discontinue contradicts. Plain select (no timezone logic needed: the
  * dates are the local calendar dates the logs were already stored under).
  */
@@ -344,6 +344,7 @@ export async function getLogsAfterDate(
     .from("dose_logs")
     .select("*")
     .eq("medication_id", medicationId)
+    .eq("status", "taken")
     .gt("scheduled_for_date", lastDay)
     .order("scheduled_for_date", { ascending: true })
     .order("scheduled_time", { ascending: true });

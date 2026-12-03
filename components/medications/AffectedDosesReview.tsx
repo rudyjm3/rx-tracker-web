@@ -7,19 +7,12 @@ import type { DoseLog } from "@/lib/types/medications";
 
 export type AffectedChoices = Record<string, AffectedLogAction>;
 
-const STATUS_LABEL: Record<DoseLog["status"], string> = {
-  taken: "Taken",
-  missed: "Missed",
-  skipped: "Skipped",
-};
-
 // Total stock a set of choices would put back: skipping or deleting a taken
 // dose restores what it deducted.
 export function stockRestored(logs: DoseLog[], choices: AffectedChoices): number {
   return logs.reduce((sum, log) => {
     const action = choices[log.id] ?? "keep";
-    if (log.status === "taken" && action !== "keep") return sum + Number(log.deducted_quantity ?? 0);
-    return sum;
+    return action !== "keep" ? sum + Number(log.deducted_quantity ?? 0) : sum;
   }, 0);
 }
 
@@ -41,7 +34,7 @@ export function AffectedDosesReview({
   const restored = stockRestored(logs, choices);
   const set = (id: string, action: AffectedLogAction) => onChange({ ...choices, [id]: action });
   const setAll = (action: AffectedLogAction) =>
-    onChange(Object.fromEntries(logs.map((l) => [l.id, l.status === "taken" || action !== "skip" ? action : "keep"])));
+    onChange(Object.fromEntries(logs.map((l) => [l.id, action])));
 
   return (
     <div className="flex flex-col gap-2 rounded-control border border-brand-border p-3">
@@ -58,7 +51,7 @@ export function AffectedDosesReview({
           Keep all
         </button>
         <button type="button" className="text-brand-blue underline" onClick={() => setAll("skip")}>
-          Mark taken ones skipped
+          Mark all skipped
         </button>
         <button type="button" className="text-brand-blue underline" onClick={() => setAll("delete")}>
           Delete all
@@ -68,7 +61,7 @@ export function AffectedDosesReview({
         {logs.map((log) => (
           <li key={log.id} className="flex items-center justify-between gap-2 text-xs text-brand-text">
             <span>
-              {formatDate(log.scheduled_for_date)} · {to12h(log.scheduled_time)} — {STATUS_LABEL[log.status]}
+              {formatDate(log.scheduled_for_date)} · {to12h(log.scheduled_time)} — Taken
             </span>
             <select
               aria-label={`Action for the ${log.scheduled_for_date} ${log.scheduled_time} dose`}
@@ -76,8 +69,8 @@ export function AffectedDosesReview({
               onChange={(e) => set(log.id, e.target.value as AffectedLogAction)}
               className="rounded-control border border-brand-border px-2 py-1 text-xs"
             >
-              <option value="keep">{log.status === "taken" ? "Keep as taken" : "Keep"}</option>
-              {log.status === "taken" && <option value="skip">Mark skipped</option>}
+              <option value="keep">Keep as taken</option>
+              <option value="skip">Mark skipped</option>
               <option value="delete">Delete</option>
             </select>
           </li>
