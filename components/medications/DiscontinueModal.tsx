@@ -32,17 +32,26 @@ interface DiscontinueModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   medication: Medication;
+  // Presets, e.g. reason "Dose change" and the day before a replacement started.
+  initialReason?: string;
+  initialLastDay?: string;
 }
 
 export function DiscontinueModal({
   open,
   onOpenChange,
   medication,
+  initialReason,
+  initialLastDay,
 }: DiscontinueModalProps) {
   const queryClient = useQueryClient();
-  const [reason, setReason] = useState<string>(REASONS[0]);
+  const [reason, setReason] = useState<string>(
+    initialReason && (REASONS as readonly string[]).includes(initialReason) ? initialReason : REASONS[0],
+  );
   const [comment, setComment] = useState("");
-  const [lastDay, setLastDay] = useState(todayLocalDate());
+  const [lastDay, setLastDay] = useState(
+    initialLastDay && !isFutureLocalDate(initialLastDay) ? initialLastDay : todayLocalDate(),
+  );
   const [choices, setChoices] = useState<AffectedChoices>({});
 
   const today = todayLocalDate();

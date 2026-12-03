@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
@@ -12,6 +13,8 @@ interface SortableMedicationCardProps {
   groupDoseOverrides?: GroupDoseOverride[];
   latestRefill?: MedicationRefill | null;
   groupNames?: string[];
+  replaces?: ComponentProps<typeof MedicationCard>["replaces"];
+  replacedBy?: Medication | null;
 }
 
 export function SortableMedicationCard({
@@ -19,6 +22,8 @@ export function SortableMedicationCard({
   groupDoseOverrides,
   latestRefill,
   groupNames,
+  replaces,
+  replacedBy,
 }: SortableMedicationCardProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: medication.id });
@@ -35,6 +40,8 @@ export function SortableMedicationCard({
         groupDoseOverrides={groupDoseOverrides}
         latestRefill={latestRefill}
         groupNames={groupNames}
+        replaces={replaces}
+        replacedBy={replacedBy}
         isDragging={isDragging}
         dragHandle={
           <button

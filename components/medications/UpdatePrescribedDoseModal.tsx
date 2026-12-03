@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, inputClass } from "@/components/ui/Field";
 import { MedicationNameWithDose } from "@/components/ui/MedicationNameWithDose";
 import { updatePrescribedDose } from "@/lib/medications";
+import { isNonSplittableForm } from "@/components/medications/wizard/dose-forms";
 import { isFutureLocalDate, todayLocalDate } from "@/lib/effective-date";
 import type { Medication } from "@/lib/types/medications";
 
@@ -36,6 +38,10 @@ export function UpdatePrescribedDoseModal({
   medication,
 }: UpdatePrescribedDoseModalProps) {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  // Set once a different strength has been entered on a splittable form:
+  // asks whether this is a new bottle/strength or the same pills.
+  const [askingBottle, setAskingBottle] = useState(false);
   const [amount, setAmount] = useState(formatDoseAmount(medication.dose_amount));
   const [unit, setUnit] = useState(medication.dose_unit || "mg");
   const [reason, setReason] = useState("");
@@ -75,7 +81,66 @@ export function UpdatePrescribedDoseModal({
       toast.error("The start date can't be in the future");
       return;
     }
+    // A different strength may be a new bottle. Capsules and patches can't be
+    // split, so they go straight to a new medication; other forms ask first.
+    const strengthChanged =
+      amountValue !== Number(medication.dose_amount ?? NaN) ||
+      unit.trim() !== (medication.dose_unit ?? "").trim();
+    if (strengthChanged && isNonSplittableForm(medication.dose_form)) {
+      startNewMedication(amountValue);
+      return;
+    }
+    if (strengthChanged && !askingBottle) {
+      setAskingBottle(true);
+      return;
+    }
     mutation.mutate();
+  }
+
+  function startNewMedication(amountValue: number) {
+    onOpenChange(false);
+    const params = new URLSearchParams({
+      replaces: medication.id,
+      doseAmount: String(amountValue),
+      doseUnit: unit.trim(),
+    });
+    router.push(`/medications/new?${params.toString()}`);
+  }
+
+  if (askingBottle) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>New bottle or same pills?</DialogTitle>
+            <p className="text-sm text-brand-text-muted">
+              {medication.name} is changing to {amount} {unit}.
+            </p>
+          </DialogHeader>
+          <p className="text-sm text-brand-text">
+            A new bottle or strength starts as a new medication, pre-filled from this one, so its
+            refills and count stay separate. Same pills keeps this record and saves the dose change.
+          </p>
+          <div className="mt-2 flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="ghost" size="compact" onClick={() => setAskingBottle(false)}>
+              Back
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              disabled={mutation.isPending}
+              onClick={() => mutation.mutate()}
+            >
+              {mutation.isPending ? "Saving…" : "Same pills"}
+            </Button>
+            <Button type="button" size="compact" onClick={() => startNewMedication(Number(amount))}>
+              New bottle or strength
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
   }
 
   return (

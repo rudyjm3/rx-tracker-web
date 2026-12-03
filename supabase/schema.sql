@@ -95,6 +95,10 @@ create table if not exists medications (
   -- Exact DailyMed SPL document (openFDA NDC spl_set_id) matching this
   -- medication's strength, chosen via the name autocomplete. Nullable.
   dailymed_setid          text,
+  -- Set when this medication was started for a new bottle/strength of the
+  -- one it replaces (see check_medication_replaces and the migration
+  -- 20261204010000_medication_replaces_link). Nullable.
+  replaces_medication_id  uuid references medications(id) on delete set null,
   next_refill_date        date,
   sort_order              smallint not null default 0,
   created_at              timestamptz default now(),
@@ -616,6 +620,9 @@ create index if not exists idx_medication_refills_medication_id on medication_re
 create index if not exists idx_medication_status_events_medication_id on medication_status_events(medication_id);
 create index if not exists idx_medications_profile_id on medications(profile_id);
 create index if not exists idx_medications_user_id on medications(user_id);
+create index if not exists idx_medications_replaces_medication_id
+  on medications(replaces_medication_id)
+  where replaces_medication_id is not null;
 create index if not exists idx_profile_allergies_allergy_catalog_id on profile_allergies(allergy_catalog_id);
 create index if not exists idx_profile_allergies_profile_id on profile_allergies(profile_id);
 create index if not exists idx_profile_onboarding_profile_id on profile_onboarding(profile_id);
@@ -2124,3 +2131,31 @@ end;
 $$;
 
 grant execute on function add_side_effects(uuid, date, jsonb, text, text) to authenticated;
+
+-- A link must point at a different medication owned by the same user.
+create or replace function check_medication_replaces()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.replaces_medication_id is null then
+    return new;
+  end if;
+  if new.replaces_medication_id = new.id then
+    raise exception 'A medication cannot replace itself';
+  end if;
+  if not exists (
+    select 1 from medications
+     where id = new.replaces_medication_id
+       and user_id = new.user_id
+  ) then
+    raise exception 'The medication being replaced was not found';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_check_medication_replaces on medications;
+create trigger trg_check_medication_replaces
+  before insert or update of replaces_medication_id on medications
+  for each row execute function check_medication_replaces();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { doseAtDate, groupDoseChangesByMedication, type DoseChangeLike } from "./dose-at-date.ts";
-import { firstDayEventAt, isFutureLocalDate, lastDayEventAt, todayLocalDate } from "./effective-date.ts";
+import { dayBeforeLocalDate, firstDayEventAt, isFutureLocalDate, lastDayEventAt, todayLocalDate } from "./effective-date.ts";
 
 const med = { id: "m1", name: "Atomoxetine", dose: "25 mg", dose_amount: 25, dose_unit: "mg" };
 
@@ -73,4 +73,10 @@ test("effective dates: today means now, past days map to day edges", () => {
 
   assert.equal(isFutureLocalDate("2026-12-05", now), true);
   assert.equal(isFutureLocalDate("2026-12-04", now), false);
+});
+
+test("day before crosses month and year boundaries", () => {
+  assert.equal(dayBeforeLocalDate("2026-12-01"), "2026-11-30");
+  assert.equal(dayBeforeLocalDate("2027-01-01"), "2026-12-31");
+  assert.equal(dayBeforeLocalDate("2026-03-01"), "2026-02-28");
 });

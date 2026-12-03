@@ -322,6 +322,19 @@ export async function updateStatusEventDate(
   if (error) throw error;
 }
 
+/** Points a newly created medication at the one it replaces (new bottle/strength). */
+export async function linkReplacement(
+  newMedicationId: string,
+  replacedMedicationId: string,
+): Promise<void> {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("medications")
+    .update({ replaces_medication_id: replacedMedicationId })
+    .eq("id", newMedicationId);
+  if (error) throw error;
+}
+
 /**
  * The COMPLETE dose-change history for a set of medications (filtered by
  * medication id only, never by date) — doseAtDate needs every change, since

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -26,6 +27,10 @@ interface RefillModalProps {
   medication: Medication;
   mode: "refill" | "adjust";
   groupDoseOverrides?: GroupDoseOverride[];
+  // A newer medication that replaced this one (new bottle/strength). Logging
+  // a refill here would add pills to a stopped medication, so offer to log it
+  // on the replacement instead.
+  replacedBy?: Pick<Medication, "id" | "name" | "dose" | "dose_amount" | "dose_unit"> | null;
 }
 
 function UnitInput({
@@ -64,8 +69,11 @@ export function RefillModal({
   medication,
   mode,
   groupDoseOverrides = [],
+  replacedBy = null,
 }: RefillModalProps) {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const [redirectDismissed, setRedirectDismissed] = useState(false);
   const [amount, setAmount] = useState("");
   const [pillsOnHand, setPillsOnHand] = useState(
     medication.current_quantity == null ? "" : String(medication.current_quantity),
@@ -143,6 +151,43 @@ export function RefillModal({
 
   const title = mode === "refill" ? "Log refill" : "Adjust quantity";
   const actionLabel = mode === "refill" ? "Log refill" : "Save adjustment";
+
+  if (mode === "refill" && replacedBy && !redirectDismissed) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Log it on the new medication?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-brand-text">
+            {medication.name} was replaced by{" "}
+            <MedicationNameWithDose medication={replacedBy} />. A refill for the new strength
+            belongs there; logging it here would add pills to a medication you have stopped.
+          </p>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              onClick={() => setRedirectDismissed(true)}
+            >
+              Log it here anyway
+            </Button>
+            <Button
+              type="button"
+              size="compact"
+              onClick={() => {
+                onOpenChange(false);
+                router.push(`/medications?refill=${replacedBy.id}`);
+              }}
+            >
+              Log on {replacedBy.name}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

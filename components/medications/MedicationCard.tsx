@@ -29,7 +29,15 @@ import { MedicationNameWithDose } from "@/components/ui/MedicationNameWithDose";
 import { MedTypeBadge } from "@/components/ui/MedTypeBadge";
 import { cn } from "@/lib/cn";
 import { medicationTracksMood, medicationTracksPain } from "@/lib/pain-mood";
-import { daysUntilRunout, formatDate, to12h, type GroupDoseOverride } from "@/lib/utils";
+import { dayBeforeLocalDate } from "@/lib/effective-date";
+import { formatMedicationNameDose } from "@/lib/medication-label";
+import {
+  daysUntilRunout,
+  formatDate,
+  localDateString,
+  to12h,
+  type GroupDoseOverride,
+} from "@/lib/utils";
 import type { Medication, MedicationRefill } from "@/lib/types/medications";
 import { MedicationTrendModal } from "./MedicationTrendModal";
 import { RefillModal } from "./RefillModal";
@@ -114,6 +122,10 @@ interface MedicationCardProps {
   latestRefill?: MedicationRefill | null;
   // Names of the groups this medication belongs to, shown as a notation.
   groupNames?: string[];
+  // New bottle/strength links: the record this one replaces (with when and
+  // why it ended, if it did) and the record that replaced this one.
+  replaces?: { medication: Medication; endedOn: string | null; reason: string | null } | null;
+  replacedBy?: Medication | null;
 }
 
 export function MedicationCard({
@@ -123,8 +135,21 @@ export function MedicationCard({
   isDragging,
   latestRefill = null,
   groupNames = [],
+  replaces = null,
+  replacedBy = null,
 }: MedicationCardProps) {
   const [openModal, setOpenModal] = useState<ModalKind>(null);
+  // Starting values for the discontinue dialog when opened from a
+  // replacement notice (reason "Dose change", the day before the new one began).
+  const [discontinuePreset, setDiscontinuePreset] = useState<{ reason: string; day: string } | null>(null);
+  function startReplacedDiscontinue() {
+    if (!replacedBy) return;
+    setDiscontinuePreset({
+      reason: "Dose change",
+      day: dayBeforeLocalDate(replacedBy.start_date ?? localDateString()),
+    });
+    setOpenModal("discontinue");
+  }
   const [expanded, setExpanded] = useState(false);
 
   const isLowSupply =
@@ -232,6 +257,42 @@ export function MedicationCard({
             )}
           </div>
           <p className="text-sm text-brand-text-muted">{scheduleSummary(medication)}</p>
+          {replaces && (
+            <p className="text-xs text-brand-text-muted">
+              Replaces {formatMedicationNameDose(replaces.medication)}
+              {replaces.endedOn
+                ? `, ended ${formatDate(replaces.endedOn)}${replaces.reason ? ` (${replaces.reason})` : ""}`
+                : ", which is still active"}
+            </p>
+          )}
+          {replacedBy && (
+            <p className="text-xs text-brand-text-muted">
+              Replaced by {formatMedicationNameDose(replacedBy)}
+              {replacedBy.start_date ? `, started ${formatDate(replacedBy.start_date)}` : ""}
+              {medication.active && (
+                <>
+                  {", but this one is still active. "}
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    className="text-brand-blue underline"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      startReplacedDiscontinue();
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.stopPropagation();
+                        startReplacedDiscontinue();
+                      }
+                    }}
+                  >
+                    Discontinue it
+                  </span>
+                </>
+              )}
+            </p>
+          )}
 
           {showInventoryBar && (
             <div className="mt-2 max-w-xs">
@@ -380,6 +441,7 @@ export function MedicationCard({
           medication={medication}
           groupDoseOverrides={groupDoseOverrides}
           mode="refill"
+          replacedBy={replacedBy}
         />
       )}
       {openModal === "adjust" && (
@@ -414,11 +476,18 @@ export function MedicationCard({
         onOpenChange={(open) => setOpenModal(open ? "sideEffects" : null)}
         medication={medication}
       />
-      <DiscontinueModal
-        open={openModal === "discontinue"}
-        onOpenChange={(open) => setOpenModal(open ? "discontinue" : null)}
-        medication={medication}
-      />
+      {openModal === "discontinue" && (
+        <DiscontinueModal
+          open
+          onOpenChange={(open) => {
+            setOpenModal(open ? "discontinue" : null);
+            if (!open) setDiscontinuePreset(null);
+          }}
+          medication={medication}
+          initialReason={discontinuePreset?.reason}
+          initialLastDay={discontinuePreset?.day}
+        />
+      )}
       <ResumeModal
         open={openModal === "resume"}
         onOpenChange={(open) => setOpenModal(open ? "resume" : null)}
