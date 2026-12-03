@@ -56,7 +56,7 @@ export function DiscontinueModal({
 
   const today = todayLocalDate();
   const isPast = lastDay < today;
-  const { data: affectedLogs = [] } = useQuery({
+  const { data: affectedLogs = [], isFetching: affectedLoading } = useQuery({
     queryKey: ["affected-logs", medication.id, lastDay],
     queryFn: () => getLogsAfterDate(medication.id, lastDay),
     enabled: open && isPast,
@@ -106,6 +106,8 @@ export function DiscontinueModal({
       toast.error("The last day can't be in the future");
       return;
     }
+    // Wait for the review list for this date before applying anything.
+    if (isPast && affectedLoading) return;
     mutation.mutate();
   }
 
@@ -175,7 +177,7 @@ export function DiscontinueModal({
             >
               Cancel
             </Button>
-            <Button type="submit" variant="danger" disabled={mutation.isPending}>
+            <Button type="submit" variant="danger" disabled={mutation.isPending || (isPast && affectedLoading)}>
               {mutation.isPending ? "Discontinuing…" : "Discontinue Use"}
             </Button>
           </DialogFooter>
