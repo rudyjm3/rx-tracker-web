@@ -32,12 +32,12 @@ import {
 import { getSideEffectsInRange } from "@/lib/side-effects";
 import { getUserProfile } from "@/lib/user-profile";
 import { activeDaysOnMedication, wasActiveDuring } from "@/lib/medication-days";
+import { includesMedicationsOutside, summarizeMissedDoses } from "@/lib/missed-dose-summary";
 import { formatLongDate, localDateFromTimestamp, localDateString } from "@/lib/utils";
 import type { Medication, MedicationStatusEvent, StatusEventType } from "@/lib/types/medications";
 import type { DoctorVisitReportData, TrendNoteEntry } from "./DoctorVisitReportPdf";
 import { ReportSummary } from "./ReportSummary";
 
-const MISSED_DOSE_DISPLAY_CAP = 25;
 
 function defaultStartDate(): string {
   const d = new Date();
@@ -295,10 +295,18 @@ export function ExportClient() {
     queryFn: () => getMissedDoseLogsInRange(startDate, endDate, allMedicationIds),
     enabled: inactiveMedicationsQuery.data !== undefined,
   });
-  const missedDoseDetailAll = (missedDoseLogsQuery.data ?? []).filter((l) =>
-    selectedMedicationIds.has(l.medication_id),
+  const selectedMedicationById = new Map(selectedMedications.map((m) => [m.id, m] as const));
+  const missedDoseSummary = summarizeMissedDoses(
+    (missedDoseLogsQuery.data ?? []).flatMap((l) => {
+      const medication = selectedMedicationById.get(l.medication_id);
+      return medication && (l.status === "missed" || l.status === "skipped")
+        ? [{ medication, date: l.scheduled_for_date, status: l.status }]
+        : [];
+    }),
   );
-  const missedDoseDetail = missedDoseDetailAll.slice(0, MISSED_DOSE_DISPLAY_CAP);
+  // The adherence tiles count only eligible medications, but this section
+  // also lists adherence-off, discontinued and as-needed ones with misses.
+  const missedSummaryIncludesNonAdherence = includesMedicationsOutside(missedDoseSummary, eligibleIds);
 
   const painTrackedMeds = includePain ? selectedMedications.filter(medicationTracksPain) : [];
   const moodTrackedMeds = includeMood ? selectedMedications.filter(medicationTracksMood) : [];
@@ -369,8 +377,8 @@ export function ExportClient() {
     sideEffects,
     discontinuedMedications,
     doseChanges,
-    missedDoseDetail,
-    missedDoseDetailTotal: missedDoseDetailAll.length,
+    missedDoseSummary,
+    missedSummaryIncludesNonAdherence,
     painTrends,
     moodTrends,
     moodChartScheme: moodSchemeQuery.data,

@@ -13,9 +13,9 @@ import {
   View,
 } from "@react-pdf/renderer";
 import type { MoodChartScheme } from "@/lib/app-settings";
-import type { CalendarLogRow } from "@/lib/dose-logs";
 import { formatPrescribedDose, type MedicationLabelInput } from "@/lib/medication-label";
 import type { DoseHistoryEntry } from "@/lib/medications";
+import { formatStatusRange, periodCrossesYear, type MissedDoseSummaryRow } from "@/lib/missed-dose-summary";
 import { levelColor, type DailyAverage, type WellbeingMetric } from "@/lib/pain-mood";
 import type { SideEffectRow } from "@/lib/side-effects";
 import type { ProfileAllergyWithName } from "@/lib/types/profile";
@@ -443,8 +443,10 @@ export interface DoctorVisitReportData {
     event: MedicationStatusEvent | null;
   }[];
   doseChanges: (DoseChangeEntry & { medication: Medication })[];
-  missedDoseDetail: CalendarLogRow[];
-  missedDoseDetailTotal: number;
+  /** One row per medication with missed/skipped doses: counts and first/last dates. */
+  missedDoseSummary: MissedDoseSummaryRow<Medication>[];
+  /** True when the summary lists medications the adherence tiles do not count. */
+  missedSummaryIncludesNonAdherence: boolean;
   painTrends: { medication: Medication; points: DailyAverage[]; notes: TrendNoteEntry[] }[];
   moodTrends: { medication: Medication; points: DailyAverage[]; notes: TrendNoteEntry[] }[];
   moodChartScheme?: MoodChartScheme;
@@ -461,6 +463,7 @@ function formatSchedule(med: Medication): string {
 }
 
 export function DoctorVisitReportPdf({ data }: { data: DoctorVisitReportData }) {
+  const missedSummaryShowsYear = periodCrossesYear(data.startDate, data.endDate);
   return (
     <Document title="RxTracker Doctor Visit Report">
       <Page size="A4" style={styles.page} wrap>
@@ -646,35 +649,46 @@ export function DoctorVisitReportPdf({ data }: { data: DoctorVisitReportData }) 
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Missed Dose Detail</Text>
+            <Text style={styles.sectionTitle}>Missed &amp; Skipped Doses</Text>
             <Text style={styles.sectionDesc}>
-              Showing missed and skipped doses for the reporting period, most recent first.
+              Medications with missed or skipped doses during the reporting period: the number of doses and the
+              first and last date for each.
             </Text>
             <PdfTable
               columns={[
-                { header: "Date", flex: 1, render: (l: CalendarLogRow) => formatShortDate(l.scheduled_for_date) },
                 {
                   header: "Medication",
                   flex: 1.6,
-                  render: (l: CalendarLogRow) => <MedicationNameWithDosePdf medication={l.medications} />,
+                  render: (r: MissedDoseSummaryRow<Medication>) => <MedicationNameWithDosePdf medication={r.medication} />,
                 },
-                { header: "Scheduled Time", flex: 1, render: (l: CalendarLogRow) => to12h(l.scheduled_time.slice(0, 5)) },
                 {
-                  header: "Status",
-                  flex: 1,
-                  render: (l: CalendarLogRow) => (
-                    <Text style={{ fontSize: 8.5, fontWeight: 700, color: l.status === "missed" ? DANGER : WARNING, textTransform: "capitalize" }}>
-                      {l.status}
+                  header: "Missed",
+                  flex: 1.4,
+                  render: (r: MissedDoseSummaryRow<Medication>) => (
+                    <Text style={{ fontSize: 8.5, fontWeight: r.missed ? 700 : 400, color: r.missed ? DANGER : MUTED }}>
+                      {formatStatusRange(r.missed, missedSummaryShowsYear)}
+                    </Text>
+                  ),
+                },
+                {
+                  header: "Skipped",
+                  flex: 1.4,
+                  render: (r: MissedDoseSummaryRow<Medication>) => (
+                    <Text style={{ fontSize: 8.5, fontWeight: r.skipped ? 700 : 400, color: r.skipped ? WARNING : MUTED }}>
+                      {formatStatusRange(r.skipped, missedSummaryShowsYear)}
                     </Text>
                   ),
                 },
               ]}
-              rows={data.missedDoseDetail}
+              rows={data.missedDoseSummary}
               emptyLabel="No missed or skipped doses for this period."
             />
-            {data.missedDoseDetailTotal > data.missedDoseDetail.length && (
+            {data.missedDoseSummary.length > 0 && (
               <Text style={[styles.emptyText, { marginTop: 4 }]}>
-                {`+ ${data.missedDoseDetailTotal - data.missedDoseDetail.length} additional missed/skipped doses in this period (full list available in app).`}
+                Counts and date ranges only. See the app for every dose.
+                {data.missedSummaryIncludesNonAdherence
+                  ? " Includes medications not counted in the adherence totals above."
+                  : ""}
               </Text>
             )}
           </View>
