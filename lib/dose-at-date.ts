@@ -104,7 +104,7 @@ export function groupDoseChangesByMedication<C extends DoseChangeLike & { medica
  */
 export function withDoseAtDate<
   R extends { medication_id: string; scheduled_for_date: string; medications: DoseCarrier },
->(rows: R[], changes: Array<DoseChangeLike & { medication_id: string }>): R[] {
+>(rows: R[], changes: (DoseChangeLike & { medication_id: string })[]): R[] {
   if (changes.length === 0) return rows;
   const byMed = groupDoseChangesByMedication(changes);
   return rows.map((row) => {
