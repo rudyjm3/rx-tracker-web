@@ -18,11 +18,13 @@ import {
 } from "@/lib/calendar";
 import { getRunoutByDate, resolveQuantityPerDose } from "@/lib/schedule";
 import { getCalendarLogs, getCalendarMarkers } from "@/lib/dose-logs";
+import { doseAtDate } from "@/lib/dose-at-date";
 import {
   getActiveMedications,
   getGroupMembers,
   getGroups,
   getInactiveMedications,
+  getDoseChanges,
   getStatusEvents,
 } from "@/lib/medications";
 import { localDateString } from "@/lib/utils";
@@ -100,6 +102,12 @@ export function CalendarClient() {
   const statusEventsQuery = useQuery({
     queryKey: ["medication-status-events", allMedicationIds],
     queryFn: () => getStatusEvents(allMedicationIds),
+    enabled: medicationListsLoaded,
+  });
+
+  const doseChangesQuery = useQuery({
+    queryKey: ["dose-changes", allMedicationIds],
+    queryFn: () => getDoseChanges(allMedicationIds),
     enabled: medicationListsLoaded,
   });
 
@@ -202,6 +210,7 @@ export function CalendarClient() {
       groupsQuery.data ?? [],
       groupMembersQuery.data ?? [],
       statusEventsQuery.data ?? [],
+      doseChangesQuery.data ?? [],
     );
   }, [
     bounds.monthStart,
@@ -213,6 +222,7 @@ export function CalendarClient() {
     groupsQuery.data,
     groupMembersQuery.data,
     statusEventsQuery.data,
+    doseChangesQuery.data,
   ]);
 
   // Medications outside "required" adherence: as-needed, or opted out via
@@ -244,9 +254,18 @@ export function CalendarClient() {
     ? (allMedications.find((m) => m.id === pendingLogMember.medicationId) ?? null)
     : null;
 
-  const editingMedication = editingSlot
+  const editingMedicationNow = editingSlot
     ? (allMedications.find((m) => m.id === editingSlot.medicationId) ?? null)
     : null;
+  // Show the dose that applied on the day being edited, not today's.
+  const editingMedication =
+    editingMedicationNow && selectedDate
+      ? doseAtDate(
+          editingMedicationNow,
+          (doseChangesQuery.data ?? []).filter((c) => c.medication_id === editingMedicationNow.id),
+          selectedDate,
+        )
+      : editingMedicationNow;
   const editingLog: EditableDoseLog | null =
     editingSlot && selectedDate
       ? {

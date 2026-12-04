@@ -1,17 +1,21 @@
 import { finalizeMissedDoses, getCalendarLogs, type CalendarLogRow } from "@/lib/dose-logs";
+import { wasActiveOnLocalDate } from "@/lib/medication-days";
 import { generateDaySlots } from "@/lib/schedule";
+import { doseAtDate, groupDoseChangesByMedication } from "@/lib/dose-at-date";
 import { formatLate, localDateString, minutesLate, to12h } from "@/lib/utils";
 import type {
   DoseLogStatus,
   Medication,
   MedicationGroup,
   MedicationGroupMember,
+  MedicationDoseChange,
   MedicationStatusEvent,
 } from "@/lib/types/medications";
 
 /**
- * Reconstructs whether a medication was active as of 23:59:59 on `date`,
- * by replaying its status events up to that point rather than trusting the
+ * Reconstructs whether a medication was active on local calendar `date`, by
+ * replaying its status events (a backdated "last day" counts as active
+ * through that day; see wasActiveOnLocalDate) rather than trusting the
  * medication's current `active` flag (which only reflects "right now").
  * No prior event at/before that date means the medication's default
  * (active-since-creation) state. Port of the reference PHP app's
@@ -22,13 +26,10 @@ export function wasActiveOnDate(
   date: string,
   statusEvents: MedicationStatusEvent[],
 ): boolean {
-  const dateEnd = `${date}T23:59:59`;
-  const eventsForMed = statusEvents
-    .filter((e) => e.medication_id === medicationId && e.event_at <= dateEnd)
-    .sort((a, b) => b.event_at.localeCompare(a.event_at));
-  const lastEvent = eventsForMed[0];
-  if (!lastEvent) return true;
-  return lastEvent.event !== "discontinued";
+  return wasActiveOnLocalDate(
+    statusEvents.filter((e) => e.medication_id === medicationId),
+    date,
+  );
 }
 
 /**
@@ -354,7 +355,19 @@ export function buildDayDetails(
   groups: MedicationGroup[],
   groupMembers: Pick<MedicationGroupMember, "group_id" | "medication_id" | "quantity_per_dose">[],
   statusEvents: MedicationStatusEvent[],
+  // COMPLETE dose-change history for these medications (not date-bounded),
+  // so past days show the dose that applied on them, not today's.
+  doseChanges: MedicationDoseChange[] = [],
 ): Record<string, CalendarDayDetail> {
+  const changesByMed = groupDoseChangesByMedication(doseChanges);
+  const doseOn = <M extends { dose: string | null; dose_amount: number | null; dose_unit: string | null }>(
+    medicationId: string,
+    m: M,
+    date: string,
+  ): M => {
+    const list = changesByMed.get(medicationId);
+    return list ? doseAtDate(m, list, date) : m;
+  };
   const groupIdByMedTime = new Map<string, string>();
   for (const med of medications) {
     for (const st of med.medication_schedule_times ?? []) {
@@ -411,12 +424,13 @@ export function buildDayDetails(
 
     let med = day.medications.find((m) => m.medicationId === log.medication_id);
     if (!med) {
+      const loggedDose = doseOn(log.medication_id, log.medications, log.scheduled_for_date);
       med = {
         medicationId: log.medication_id,
         name: log.medications.name,
-        dose: log.medications.dose,
-        dose_amount: log.medications.dose_amount,
-        dose_unit: log.medications.dose_unit,
+        dose: loggedDose.dose,
+        dose_amount: loggedDose.dose_amount,
+        dose_unit: loggedDose.dose_unit,
         total: 0,
         taken: 0,
         late: 0,
@@ -590,14 +604,17 @@ export function buildDayDetails(
           date >= m.created_at.slice(0, 10) &&
           (isFuture ? m.active : wasActiveOnDate(m.id, date, statusEvents)),
       )
-      .map((m) => ({
-        medicationId: m.id,
-        name: m.name,
-        dose: m.dose,
-        dose_amount: m.dose_amount,
-        dose_unit: m.dose_unit,
-        alreadyLogged: loggedIds.has(m.id),
-      }));
+      .map((m) => {
+        const dose = doseOn(m.id, m, date);
+        return {
+          medicationId: m.id,
+          name: m.name,
+          dose: dose.dose,
+          dose_amount: dose.dose_amount,
+          dose_unit: dose.dose_unit,
+          alreadyLogged: loggedIds.has(m.id),
+        };
+      });
 
     // No adjustment for one-off skips or pauses per-date: a future date
     // takes the medication's current active state (there's no history yet
@@ -676,13 +693,16 @@ export function buildDayDetails(
 
     day.endingMedications = medications
       .filter((m) => m.end_date === date)
-      .map((m) => ({
-        medicationId: m.id,
-        name: m.name,
-        dose: m.dose,
-        dose_amount: m.dose_amount,
-        dose_unit: m.dose_unit,
-      }));
+      .map((m) => {
+        const dose = doseOn(m.id, m, date);
+        return {
+          medicationId: m.id,
+          name: m.name,
+          dose: dose.dose,
+          dose_amount: dose.dose_amount,
+          dose_unit: dose.dose_unit,
+        };
+      });
 
     // Future dates plan every slot. Today plans only what's still
     // unlogged — per medication, the earliest slots are treated as already

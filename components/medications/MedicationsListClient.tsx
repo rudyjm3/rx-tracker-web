@@ -24,17 +24,20 @@ import {
   getGroupMembers,
   getGroups,
   getInactiveMedications,
+  getStatusEvents,
   reorderMedications,
 } from "@/lib/medications";
 import { deleteDraft, getDrafts } from "@/lib/drafts";
 import { getLatestRefills } from "@/lib/inventory";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { localDateFromTimestamp } from "@/lib/utils";
 import type { Medication, MedicationType } from "@/lib/types/medications";
 import { MedicationCard } from "./MedicationCard";
 import { SortableMedicationCard } from "./SortableMedicationCard";
 import { GroupCard } from "./GroupCard";
 import { GroupModal } from "./GroupModal";
+import { DiscontinueModal } from "./DiscontinueModal";
 import { RefillModal } from "./RefillModal";
 import { MedicationTypeFilter } from "./MedicationTypeFilter";
 
@@ -53,7 +56,14 @@ export function MedicationsListClient() {
   // param so a refresh doesn't reopen it.
   const router = useRouter();
   const pathname = usePathname();
-  const refillTargetId = useSearchParams().get("refill");
+  const searchParams = useSearchParams();
+  const refillTargetId = searchParams.get("refill");
+  // Deep link after starting a replacement medication:
+  // /medications?endOld=<id>&lastDay=<date> opens that medication's
+  // discontinue dialog preset to reason "Dose change" and the day before
+  // the new one began.
+  const endOldId = searchParams.get("endOld");
+  const endOldLastDay = searchParams.get("lastDay") ?? undefined;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -149,6 +159,39 @@ export function MedicationsListClient() {
   });
   const latestRefillsById = latestRefillsQuery.data ?? new Map();
 
+  // New bottle/strength links, derived from the loaded lists; the status
+  // events give "ended <date> (reason)" for replaced records.
+  const allMedications = useMemo(
+    () => [...activeMedications, ...inactiveMedications],
+    [activeMedications, inactiveMedications],
+  );
+  const allMedicationIds = useMemo(
+    () => allMedications.map((m) => m.id),
+    [allMedications],
+  );
+  const hasReplacementLinks = allMedications.some((m) => m.replaces_medication_id);
+  const statusEventsQuery = useQuery({
+    queryKey: ["medication-status-events", allMedicationIds],
+    queryFn: () => getStatusEvents(allMedicationIds),
+    enabled: hasReplacementLinks,
+  });
+  const replacedByFor = (id: string) =>
+    allMedications.find((m) => m.replaces_medication_id === id) ?? null;
+  const replacesFor = (med: Medication) => {
+    const old = med.replaces_medication_id
+      ? allMedications.find((m) => m.id === med.replaces_medication_id)
+      : undefined;
+    if (!old) return null;
+    const lastDiscontinue = (statusEventsQuery.data ?? [])
+      .filter((e) => e.medication_id === old.id && e.event === "discontinued")
+      .sort((a, b) => b.event_at.localeCompare(a.event_at))[0];
+    return {
+      medication: old,
+      endedOn: !old.active && lastDiscontinue ? localDateFromTimestamp(lastDiscontinue.event_at) : null,
+      reason: !old.active && lastDiscontinue ? lastDiscontinue.reason || null : null,
+    };
+  };
+
   const groups = groupsQuery.data ?? [];
   // getGroupMembers() returns memberships for every group regardless of
   // its active flag — deleteGroup() only soft-deletes the group row, it
@@ -176,6 +219,10 @@ export function MedicationsListClient() {
 
   const refillTarget = refillTargetId
     ? (activeMedications.find((m) => m.id === refillTargetId && m.inventory_enabled) ?? null)
+    : null;
+
+  const endOldTarget = endOldId
+    ? (activeMedications.find((m) => m.id === endOldId) ?? null)
     : null;
 
   const tabs: { key: Tab; label: string; count: number }[] = [
@@ -319,6 +366,8 @@ export function MedicationsListClient() {
                     groupDoseOverrides={groupDoseOverridesFor(med.id)}
                     groupNames={groupNamesFor(med.id)}
                     latestRefill={latestRefillsById.get(med.id) ?? null}
+                    replaces={replacesFor(med)}
+                    replacedBy={replacedByFor(med.id)}
                   />
                 ))}
               </SortableContext>
@@ -341,6 +390,8 @@ export function MedicationsListClient() {
                 medication={med}
                 groupDoseOverrides={groupDoseOverridesFor(med.id)}
                 latestRefill={latestRefillsById.get(med.id) ?? null}
+                replaces={replacesFor(med)}
+                replacedBy={replacedByFor(med.id)}
               />
             ))}
           </div>
@@ -388,6 +439,19 @@ export function MedicationsListClient() {
           medication={refillTarget}
           groupDoseOverrides={groupDoseOverridesFor(refillTarget.id)}
           mode="refill"
+          replacedBy={replacedByFor(refillTarget.id)}
+        />
+      )}
+
+      {endOldTarget && (
+        <DiscontinueModal
+          open
+          onOpenChange={(open) => {
+            if (!open) router.replace(pathname);
+          }}
+          medication={endOldTarget}
+          initialReason="Dose change"
+          initialLastDay={endOldLastDay}
         />
       )}
     </div>

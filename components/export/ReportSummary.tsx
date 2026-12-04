@@ -1,9 +1,9 @@
 import Image from "next/image";
-import { Badge } from "@/components/ui/Badge";
 import { FeedbackChip, feedbackChipTypes } from "@/components/ui/FeedbackChip";
 import { MedTypeBadge } from "@/components/ui/MedTypeBadge";
 import { MedicationNameWithDose } from "@/components/ui/MedicationNameWithDose";
 import { formatPrescribedDose } from "@/lib/medication-label";
+import { formatStatusRange, periodCrossesYear } from "@/lib/missed-dose-summary";
 import { formatLongDate, formatShortDate, localDateFromTimestamp, to12h } from "@/lib/utils";
 import type { Medication } from "@/lib/types/medications";
 import type { DoctorVisitReportData, TrendNoteEntry } from "./DoctorVisitReportPdf";
@@ -178,6 +178,7 @@ function PatientNotesList({ notes }: { notes: TrendNoteEntry[] }) {
 }
 
 export function ReportSummary({ data }: { data: DoctorVisitReportData }) {
+  const missedSummaryShowsYear = periodCrossesYear(data.startDate, data.endDate);
   return (
     <div className="flex flex-col overflow-hidden rounded-card border border-brand-border bg-brand-card shadow-card">
       <header
@@ -376,28 +377,44 @@ export function ReportSummary({ data }: { data: DoctorVisitReportData }) {
       </ReportSection>
 
       <ReportSection
-        title="Missed Dose Detail"
-        description="Showing missed and skipped doses for the reporting period, most recent first."
+        title="Missed & Skipped Doses"
+        description="Medications with missed or skipped doses during the reporting period: the number of doses and the first and last date for each."
       >
         <ReportTable
-          rowKey={(l) => l.id}
+          rowKey={(r) => r.medication.id}
           columns={[
-            { header: "Date", render: (l) => formatShortDate(l.scheduled_for_date) },
             {
               header: "Medication",
-              render: (l) => (
-                <MedicationNameWithDose medication={l.medications} className="font-semibold text-brand-text" />
+              render: (r) => (
+                <MedicationNameWithDose medication={r.medication} className="font-semibold text-brand-text" />
               ),
             },
-            { header: "Scheduled Time", render: (l) => to12h(l.scheduled_time.slice(0, 5)) },
-            { header: "Status", render: (l) => <Badge variant={l.status} /> },
+            {
+              header: "Missed",
+              render: (r) => (
+                <span className={r.missed ? "font-semibold text-status-danger" : undefined}>
+                  {formatStatusRange(r.missed, missedSummaryShowsYear)}
+                </span>
+              ),
+            },
+            {
+              header: "Skipped",
+              render: (r) => (
+                <span className={r.skipped ? "font-semibold text-status-warning" : undefined}>
+                  {formatStatusRange(r.skipped, missedSummaryShowsYear)}
+                </span>
+              ),
+            },
           ]}
-          rows={data.missedDoseDetail}
+          rows={data.missedDoseSummary}
           emptyLabel="No missed or skipped doses for this period."
         />
-        {data.missedDoseDetailTotal > data.missedDoseDetail.length && (
+        {data.missedDoseSummary.length > 0 && (
           <p className="mt-2 text-xs italic text-brand-text-muted">
-            {`+ ${data.missedDoseDetailTotal - data.missedDoseDetail.length} additional missed/skipped doses in this period (full list available in app).`}
+            Counts and date ranges only. See the app for every dose.
+            {data.missedSummaryIncludesNonAdherence
+              ? " Includes medications not counted in the adherence totals above."
+              : ""}
           </p>
         )}
       </ReportSection>

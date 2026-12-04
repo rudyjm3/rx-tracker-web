@@ -84,3 +84,47 @@ test("wasActiveDuring excludes meds whose end date is before the range", () => {
 test("wasActiveDuring treats a missing start date as active", () => {
   assert.equal(wasActiveDuring(null, [], "2026-09-22", "2026-10-22"), true);
 });
+
+import { wasActiveOnLocalDate } from "./medication-days.ts";
+
+// Local (America/Los_Angeles, set above) instants, as the clients send them.
+const endOfDay = (y: number, m: number, d: number) => new Date(y, m - 1, d, 23, 59, 59).toISOString();
+const startOfDay = (y: number, m: number, d: number) => new Date(y, m - 1, d, 0, 0, 0).toISOString();
+const moment = (y: number, m: number, d: number) => new Date(y, m - 1, d, 10, 30, 0).toISOString();
+
+test("replay: no events means active", () => {
+  assert.equal(wasActiveOnLocalDate([], "2026-11-01"), true);
+});
+
+test("replay: backdated last day is active through that day only", () => {
+  const events = [{ event: "discontinued", event_at: endOfDay(2026, 11, 27) }];
+  assert.equal(wasActiveOnLocalDate(events, "2026-11-27"), true);
+  assert.equal(wasActiveOnLocalDate(events, "2026-11-28"), false);
+  assert.equal(wasActiveOnLocalDate(events, "2026-12-03"), false);
+});
+
+test("replay: a discontinue stamped at a moment stops that day", () => {
+  const events = [{ event: "discontinued", event_at: moment(2026, 12, 3) }];
+  assert.equal(wasActiveOnLocalDate(events, "2026-12-02"), true);
+  assert.equal(wasActiveOnLocalDate(events, "2026-12-03"), false);
+});
+
+test("replay: resume from the start of its first day", () => {
+  const events = [
+    { event: "discontinued", event_at: endOfDay(2026, 11, 10) },
+    { event: "resumed", event_at: startOfDay(2026, 11, 20) },
+  ];
+  assert.equal(wasActiveOnLocalDate(events, "2026-11-10"), true);
+  assert.equal(wasActiveOnLocalDate(events, "2026-11-15"), false);
+  assert.equal(wasActiveOnLocalDate(events, "2026-11-19"), false);
+  assert.equal(wasActiveOnLocalDate(events, "2026-11-20"), true);
+});
+
+test("replay: unsorted events", () => {
+  const events = [
+    { event: "resumed", event_at: startOfDay(2026, 11, 20) },
+    { event: "discontinued", event_at: endOfDay(2026, 11, 10) },
+  ];
+  assert.equal(wasActiveOnLocalDate(events, "2026-11-15"), false);
+  assert.equal(wasActiveOnLocalDate(events, "2026-11-25"), true);
+});

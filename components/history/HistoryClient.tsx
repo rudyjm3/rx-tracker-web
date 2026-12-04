@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { Field, inputClass } from "@/components/ui/Field";
 import { MedicationNameWithDose } from "@/components/ui/MedicationNameWithDose";
 import { getDoseLogHistory, type CalendarLogRow } from "@/lib/dose-logs";
+import { getDoseChanges } from "@/lib/medications";
+import { doseAtDate, withDoseAtDate } from "@/lib/dose-at-date";
 import { getActiveMedications, getInactiveMedications } from "@/lib/medications";
 import { getMissedGraceMinutes } from "@/lib/app-settings";
 import { formatMedicationNameDose } from "@/lib/medication-label";
@@ -168,7 +170,18 @@ function HistoryList({
       }),
   });
 
-  const entries = pageQuery.data ?? [];
+  // Complete (not date-bounded) change history, so each row shows the dose
+  // that applied on its own day rather than the medication's current dose.
+  const doseChangesQuery = useQuery({
+    queryKey: ["dose-changes", medicationIds],
+    queryFn: () => getDoseChanges(medicationIds),
+    enabled: medicationIds.length > 0,
+  });
+  const doseChanges = useMemo(() => doseChangesQuery.data ?? [], [doseChangesQuery.data]);
+  const entries = useMemo(
+    () => withDoseAtDate(pageQuery.data ?? [], doseChanges),
+    [pageQuery.data, doseChanges],
+  );
   const hasMore = entries.length === visibleCount;
 
   function refreshFromStart() {
@@ -176,10 +189,11 @@ function HistoryList({
   }
 
   function handleEdit(row: CalendarLogRow) {
-    const medication = medications.find((m) => m.id === row.medication_id);
-    if (!medication) return;
+    const current = medications.find((m) => m.id === row.medication_id);
+    if (!current) return;
+    const medChanges = doseChanges.filter((c) => c.medication_id === current.id);
     setEditing({
-      medication,
+      medication: doseAtDate(current, medChanges, row.scheduled_for_date),
       log: {
         id: row.id,
         status: row.status,

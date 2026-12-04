@@ -20,10 +20,13 @@ import {
   getGroupMembers,
   getGroups,
   getMedication,
+  linkReplacement,
   setMedicationGroup,
   updateMedication,
 } from "@/lib/medications";
 import { deleteDraft, getDraft, saveDraft } from "@/lib/drafts";
+import { dayBeforeLocalDate } from "@/lib/effective-date";
+import { localDateString } from "@/lib/utils";
 import {
   defaultFormValues,
   medicationFormSchema,
@@ -42,9 +45,14 @@ interface WizardShellProps {
   mode: "create" | "edit";
   medicationId?: string;
   draftId?: string;
+  /**
+   * Create mode: start pre-filled from the medication this one replaces (a
+   * new bottle or strength), with the new strength.
+   */
+  replaces?: { id: string; doseAmount?: string; doseUnit?: string; startDate?: string };
 }
 
-export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
+export function WizardShell({ mode, medicationId, draftId, replaces }: WizardShellProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { activeProfileId, isResolving } = useActiveProfile();
@@ -88,6 +96,22 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
     enabled: mode === "create" && Boolean(draftId),
   });
 
+  // The medication this one replaces: from the link that opened the wizard,
+  // or, when resuming a saved draft, from the id stored with the draft.
+  const draftReplacesId =
+    (draftQuery.data?.formData as { replacesMedicationId?: string } | undefined)
+      ?.replacesMedicationId ?? null;
+  const replacesId = replaces?.id ?? draftReplacesId;
+  const replacesIdRef = useRef(replacesId);
+  replacesIdRef.current = replacesId;
+  // Fetched to pre-fill a fresh replacement, and for a resumed draft to know
+  // whether the old medication is still active when offering to end it.
+  const replacedQuery = useQuery({
+    queryKey: ["medication", replacesId],
+    queryFn: () => getMedication(replacesId as string),
+    enabled: mode === "create" && Boolean(replacesId),
+  });
+
   // Shares the same cache entries as MedicationsListClient/GroupModal so
   // switching to this page doesn't force a second round trip — the
   // Schedule step's group selector needs the group list, and edit mode
@@ -100,7 +124,7 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
   const groupMembersQuery = useQuery({
     queryKey: ["group-members"],
     queryFn: getGroupMembers,
-    enabled: mode === "edit",
+    enabled: mode === "edit" || (mode === "create" && Boolean(replaces?.id)),
   });
   const groups = groupsQuery.data ?? [];
 
@@ -121,6 +145,31 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
       setFurthestStep(STEP_LABELS.length);
       hasHydrated.current = true;
     }
+    if (mode === "create" && !draftId && replaces && replacedQuery.data) {
+      if (groupMembersQuery.data === undefined) return;
+      const membership = groupMembersQuery.data.find(
+        (m) => m.medication_id === replaces.id,
+      );
+      // Everything carries over except what belongs to the old bottle: the
+      // new strength replaces the old, the DailyMed match was for the old
+      // strength, and the dates, starting quantity and refill date start blank.
+      form.reset({
+        ...medicationToFormValues(replacedQuery.data),
+        doseAmount:
+          replaces.doseAmount ??
+          (replacedQuery.data.dose_amount != null ? String(replacedQuery.data.dose_amount) : ""),
+        doseUnit: replaces.doseUnit ?? replacedQuery.data.dose_unit ?? "",
+        dailymedSetId: "",
+        startDate: replaces.startDate ?? "",
+        endDate: "",
+        startingQuantity: "",
+        nextRefillDate: "",
+        groupId: membership?.group_id ?? "",
+      });
+      furthestStepRef.current = STEP_LABELS.length;
+      setFurthestStep(STEP_LABELS.length);
+      hasHydrated.current = true;
+    }
     if (mode === "create" && draftQuery.data) {
       form.reset(draftQuery.data.formData);
       stepRef.current = draftQuery.data.currentStep;
@@ -129,7 +178,17 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
       setFurthestStep(draftQuery.data.furthestStep);
       hasHydrated.current = true;
     }
-  }, [mode, editQuery.data, draftQuery.data, groupMembersQuery.data, medicationId, form]);
+  }, [
+    mode,
+    editQuery.data,
+    draftQuery.data,
+    replacedQuery.data,
+    groupMembersQuery.data,
+    medicationId,
+    draftId,
+    replaces,
+    form,
+  ]);
 
   useEffect(() => {
     const start = startProfileRef.current;
@@ -153,7 +212,12 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
     const draftIdToSave = currentDraftIdRef.current;
     const savePromise = saveDraft({
       id: draftIdToSave,
-      formData: form.getValues(),
+      // A replacement's link is kept with the draft so resuming it later still
+      // records the link and offers to end the old medication.
+      formData: {
+        ...form.getValues(),
+        ...(replacesIdRef.current ? { replacesMedicationId: replacesIdRef.current } : {}),
+      },
       currentStep: stepToSave,
       furthestStep: Math.max(furthestStepRef.current, stepToSave),
       profileId: currentProfileId,
@@ -264,6 +328,7 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
   async function onSubmit(values: MedicationFormValues) {
     if (startProfileRef.current && startProfileRef.current.id !== activeProfileId) return;
     setSubmitting(true);
+    let endOldHref: string | null = null;
     try {
       const input = toMedicationInput(values);
       const scheduleTimes = toScheduleTimes(values);
@@ -276,6 +341,27 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
         await setMedicationGroup(created.id, values.groupId || null);
         if (currentDraftIdRef.current) await deleteDraft(currentDraftIdRef.current);
         toast.success("Medication added");
+        if (replacesIdRef.current) {
+          const replacedId = replacesIdRef.current;
+          // Record the link. The new medication is already saved, so a
+          // failure here is reported without blocking.
+          try {
+            await linkReplacement(created.id, replacedId);
+          } catch (err) {
+            toast.error(
+              `Saved, but the link to the old medication wasn't recorded: ${
+                err instanceof Error ? err.message : "unknown error"
+              }`,
+            );
+          }
+          // Offer to end the old record: its last day defaults to the day
+          // before the new one starts.
+          if (replacedQuery.data?.active) {
+            endOldHref = `/medications?endOld=${replacedId}&lastDay=${dayBeforeLocalDate(
+              created.start_date ?? localDateString(),
+            )}`;
+          }
+        }
       } else {
         // Preserve the medication's existing profile assignment —
         // editing doesn't move a medication between profiles, and
@@ -297,7 +383,7 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
 
       queryClient.invalidateQueries({ queryKey: ["group-members"] });
       queryClient.invalidateQueries({ queryKey: ["medications"] });
-      router.push("/medications");
+      router.push(endOldHref ?? "/medications");
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Something went wrong");
@@ -308,7 +394,8 @@ export function WizardShell({ mode, medicationId, draftId }: WizardShellProps) {
 
   const isLoading =
     (mode === "edit" && editQuery.isLoading) ||
-    (mode === "create" && Boolean(draftId) && draftQuery.isLoading);
+    (mode === "create" && Boolean(draftId) && draftQuery.isLoading) ||
+    (mode === "create" && !draftId && Boolean(replacesId) && replacedQuery.isLoading);
 
   if (isLoading) {
     return <p className="text-brand-text-muted">Loading…</p>;
