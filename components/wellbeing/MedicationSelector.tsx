@@ -48,7 +48,10 @@ export function MedicationSelector({
               : "border-brand-border bg-white text-brand-text hover:bg-brand-bg",
           )}
         >
-          <MedicationNameWithDose medication={med} />
+          <MedicationNameWithDose
+            medication={med}
+            doseClassName={selectedId === med.id ? "text-[0.875em] font-bold text-inherit" : undefined}
+          />
         </button>
       ))}
     </div>
