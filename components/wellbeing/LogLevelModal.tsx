@@ -83,7 +83,7 @@ export function LogLevelModal({
     onSubmit({
       level,
       medicationId: medicationId === INDEPENDENT ? null : medicationId,
-      loggedAt: `${date}T${time}:00`,
+      loggedAt: new Date(`${date}T${time}:00`).toISOString(),
       note: note.trim(),
       tags,
     });
@@ -192,7 +192,7 @@ export function LogLevelModal({
           <Button type="button" variant="ghost" onClick={() => handleModalOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="button" onClick={handleSubmit} disabled={level === null}>
+          <Button type="button" onClick={handleSubmit} disabled={!date || !time || level === null}>
             Save log
           </Button>
         </DialogFooter>

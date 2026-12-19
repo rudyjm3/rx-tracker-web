@@ -56,7 +56,7 @@ export function QuickActionsPanel({ medications, activeProfileId }: QuickActions
     onSuccess: () => {
       if (!activeMetric) return;
       toast.success(`${activeMetric === "pain" ? "Pain" : "Mood"} level logged`);
-      queryClient.invalidateQueries({ queryKey: ["wellbeing-trend", activeMetric] });
+      queryClient.invalidateQueries({ queryKey: ["wellbeing-trend"] });
       queryClient.invalidateQueries({ queryKey: ["wellbeing-history", activeMetric] });
       setActiveMetric(null);
     },

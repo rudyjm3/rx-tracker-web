@@ -6,29 +6,33 @@ import type { Medication } from "@/lib/types/medications";
 
 interface MedicationSelectorProps {
   medications: Medication[];
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
+  selectedId: string;
+  onSelect: (id: string) => void;
 }
 
-// Shows "Independent" plus the metric's currently-active, currently-
-// tracking medications (already filtered by the caller). A medication
-// that stops tracking this metric, or is deactivated, drops out of this
-// list even though its historical entries are retained — a deliberate
-// simplification versus the reference app's fuller "tracked at some
-// point in the displayed range" reconstruction.
-export function MedicationSelector({
-  medications,
-  selectedId,
-  onSelect,
-}: MedicationSelectorProps) {
+export function MedicationSelector({ medications, selectedId, onSelect }: MedicationSelectorProps) {
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Select medication to view">
       <button
         type="button"
-        onClick={() => onSelect(null)}
+        aria-pressed={selectedId === "all"}
+        onClick={() => onSelect("all")}
+        className={cn(
+          "rounded-control border px-3 py-2 text-sm font-medium",
+          selectedId === "all"
+            ? "border-transparent bg-gradient-brand text-white"
+            : "border-brand-border bg-white text-brand-text hover:bg-brand-bg",
+        )}
+      >
+        All
+      </button>
+      <button
+        aria-pressed={selectedId === "independent"}
+        type="button"
+        onClick={() => onSelect("independent")}
         className={cn(
           "rounded-control border px-3 py-2 text-sm font-medium transition",
-          selectedId === null
+          selectedId === "independent"
             ? "border-transparent bg-gradient-brand text-white"
             : "border-brand-border bg-white text-brand-text hover:bg-brand-bg",
         )}
@@ -39,6 +43,7 @@ export function MedicationSelector({
       {medications.map((med) => (
         <button
           key={med.id}
+          aria-pressed={selectedId === med.id}
           type="button"
           onClick={() => onSelect(med.id)}
           className={cn(
