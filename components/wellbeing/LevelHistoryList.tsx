@@ -1,203 +1,122 @@
 "use client";
-
-import { useState, type ReactNode } from "react";
-import { MedicationNameWithDose } from "@/components/ui/MedicationNameWithDose";
-import { levelColor, type TrendPoint, type WellbeingMetric } from "@/lib/pain-mood";
-import { to12h } from "@/lib/utils";
-import { EditLevelLogDialog, type EditableLevelLog } from "./EditLevelLogDialog";
+import { useEffect, useRef, useState } from "react";
+import { clock, dateLabel, keyOf, matches, titleFor, type Metric, type Reading } from "@/lib/wellbeing";
+import type { useTrend } from "@/lib/use-wellbeing";
 import type { Medication } from "@/lib/types/medications";
-
-const COLLAPSED_COUNT = 5;
-
-interface LevelHistoryListProps {
-  metric: WellbeingMetric;
-  points: TrendPoint[];
-  medicationId: string | null;
-  medications: Medication[];
-  renderTagPicker?: (selected: string[], onChange: (tags: string[]) => void) => ReactNode;
-  onSaved: () => void;
-  onDeleted: () => void;
-}
-
-function formatHistoryDate(value: string): string {
-  return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-function formatEditedAt(value: string): string {
-  return new Date(value).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+import { EditLevelLogDialog } from "./EditLevelLogDialog";
+import { MoodTagPicker } from "./MoodTagPicker";
+import { useQueryClient } from "@tanstack/react-query";
 
 export function LevelHistoryList({
-  metric,
-  points,
-  medicationId,
+  model,
   medications,
-  renderTagPicker,
-  onSaved,
-  onDeleted,
-}: LevelHistoryListProps) {
-  const [editing, setEditing] = useState<EditableLevelLog | null>(null);
-  const [showAll, setShowAll] = useState(true);
-  const selectedMedication = medicationId
-    ? medications.find((med) => med.id === medicationId) ?? null
-    : null;
-  const metricLabel = metric === "pain" ? "Pain" : "Mood";
-  const visiblePoints = showAll ? points : points.slice(0, COLLAPSED_COUNT);
-  const canCollapse = points.length > COLLAPSED_COUNT;
-
-  if (points.length === 0) {
-    return (
-      <p className="text-sm text-brand-text-muted">
-        No {metric} levels recorded for this medication yet.
-      </p>
-    );
+  back,
+}: {
+  model: ReturnType<typeof useTrend>;
+  medications: Medication[];
+  back: () => void;
+}) {
+  const { visible, full, selection, index, expanded, toggle } = model;
+  const [editing, setEditing] = useState<{ row: Reading; metric: Metric } | null>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const client = useQueryClient();
+  function reload() {
+    setEditing(null);
+    model.reset();
+    void client.invalidateQueries({ queryKey: ["wellbeing-trend"] });
   }
-
+  useEffect(() => {
+    if (!list.current) return;
+    if (selection && index >= 0) {
+      list.current.children[index]?.scrollIntoView({ block: "center", behavior: "smooth" });
+    } else if (!expanded) list.current.scrollTop = 0;
+  }, [selection, index, expanded]);
   return (
-    <>
-      <div className="rounded-card border border-brand-border bg-brand-card p-4 shadow-card sm:p-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="font-bold text-brand-navy">{metricLabel} log history</h3>
-          {canCollapse && showAll && (
-            <button
-              type="button"
-              onClick={() => setShowAll(false)}
-              className="text-sm font-semibold text-brand-deep-blue hover:underline"
-            >
-              View less
-            </button>
-          )}
-        </div>
-
-        <ol className="divide-y divide-brand-border">
-          {visiblePoints.map((point) => {
-            const scoreColor = levelColor(metric, point.level);
-            return (
-              <li key={point.id} className="grid grid-cols-[86px_1fr_auto] gap-4 py-3">
-                <div className="pt-0.5">
-                  <p className="text-xs font-semibold text-brand-text-muted">
-                    {formatHistoryDate(point.date)}
-                  </p>
-                  <p className="mt-1 font-bold text-brand-navy">{to12h(point.time)}</p>
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {point.source === "dose" && selectedMedication ? (
-                      <MedicationNameWithDose
-                        medication={selectedMedication}
-                        className="font-bold text-brand-text"
-                      />
-                    ) : (
-                      <span className="rounded-full bg-brand-bg px-2 py-0.5 text-xs font-bold uppercase text-brand-deep-blue">
-                        Standalone
-                      </span>
-                    )}
-                    {point.source === "dose" && (
-                      <span className="rounded-full bg-brand-bg px-2 py-0.5 text-xs font-bold uppercase text-brand-text-muted">
-                        Dose log entry
-                      </span>
-                    )}
-                    <span className="text-xs font-semibold text-brand-text-muted">
-                      {metricLabel} Score
-                    </span>
-                    <span
-                      className="rounded-full border bg-white px-2 py-0.5 text-xs font-bold"
-                      style={{ borderColor: scoreColor, color: scoreColor }}
-                    >
-                      {point.level}/10
-                    </span>
-                  </div>
-
-                  {point.tags.length > 0 && (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {point.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full bg-brand-bg px-2 py-0.5 text-xs text-brand-text-muted"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {point.note && (
-                    <p className="mt-1 text-sm text-brand-text-muted">
-                      <span className="font-semibold">Comments:</span>{" "}
-                      <span className="italic">{point.note}</span>
-                    </p>
-                  )}
-
-                  {point.editedAt && (
-                    <p className="mt-1 text-xs italic text-brand-text-muted">
-                      Last edited {formatEditedAt(point.editedAt)}
-                    </p>
-                  )}
-                </div>
-
-                <div className="pt-1">
-                  {point.source === "standalone" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditing({
-                          id: point.id,
-                          level: point.level,
-                          medicationId,
-                          date: point.date,
-                          time: point.time,
-                          note: point.note,
-                          tags: point.tags,
-                        })
-                      }
-                      className="rounded-control border border-brand-border px-3 py-1 text-xs font-semibold text-brand-text-muted hover:bg-brand-bg"
-                    >
-                      Edit
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-
-        {canCollapse && (
-          <button
-            type="button"
-            onClick={() => setShowAll((value) => !value)}
-            className="mt-4 w-full text-center text-base font-semibold text-brand-deep-blue hover:underline"
-          >
-            {showAll ? "View less" : "View more"}
+    <section className="rounded-card border border-brand-border bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-bold text-brand-navy">{titleFor(full.mode)} log history</h3>
+        {full.rows.length > 10 && (
+          <button className="font-semibold text-brand-deep-blue" onClick={toggle} aria-expanded={expanded}>
+            {expanded ? "View less" : "View more"}
           </button>
         )}
       </div>
-
-      <EditLevelLogDialog
-        log={editing}
-        metric={metric}
-        medications={medications}
-        renderTagPicker={renderTagPicker}
-        onClose={() => setEditing(null)}
-        onSaved={() => {
-          setEditing(null);
-          onSaved();
-        }}
-        onDeleted={() => {
-          setEditing(null);
-          onDeleted();
-        }}
-      />
-    </>
+      <div className="my-2 flex justify-between text-xs text-brand-text-muted">
+        <span>
+          Showing {visible.length} of {full.rows.length} entries
+        </span>
+        <button className="font-semibold text-brand-deep-blue" onClick={back}>
+          ↑ Back to chart
+        </button>
+      </div>
+      <ol
+        ref={list}
+        tabIndex={0}
+        aria-label="Log entries"
+        className="max-h-[40dvh] divide-y divide-brand-border overflow-y-auto overscroll-contain"
+      >
+        {visible.map((r) => {
+          const selected = matches(r, selection);
+          return (
+            <li
+              key={keyOf(r)}
+              className={
+                "rounded-control border-l-4 p-3 text-sm [overflow-wrap:anywhere] " +
+                (selected ? "border-l-brand-blue bg-brand-bg" : "border-l-transparent")
+              }
+            >
+              <div className="flex flex-wrap justify-between gap-1">
+                <b>
+                  {dateLabel(r.date)} · {clock(r.time)}
+                </b>
+                {selected && <strong className="text-brand-deep-blue">Selected</strong>}
+              </div>
+              <div>
+                {r.label} · {r.source === "dose" ? "Dose log" : "Standalone"}
+              </div>
+              <div className="my-1 flex flex-wrap gap-3 font-semibold">
+                {r.pain != null && <span className="text-orange-800">Pain {r.pain}/10</span>}
+                {r.mood != null && <span className="text-blue-800">Mood {r.mood}/10</span>}
+              </div>
+              {r.tags.length > 0 && <p>{r.tags.join(" · ")}</p>}
+              {r.note && <p className="whitespace-pre-wrap">Comments: {r.note}</p>}
+              {r.editedAt && (
+                <p className="text-xs text-brand-text-muted">
+                  Last edited {new Date(r.editedAt).toLocaleString()}
+                </p>
+              )}
+              {r.source === "standalone" &&
+                full.series.map(
+                  ({ metric }) =>
+                    r[metric] != null && (
+                      <button
+                        key={metric}
+                        className="mr-4 py-2 font-semibold text-brand-deep-blue"
+                        onClick={() => setEditing({ row: r, metric })}
+                      >
+                        Edit {metric}
+                      </button>
+                    ),
+                )}
+            </li>
+          );
+        })}
+      </ol>
+      {editing && (
+        <EditLevelLogDialog
+          metric={editing.metric}
+          log={{ ...editing.row, level: editing.row[editing.metric]! }}
+          medications={medications}
+          renderTagPicker={
+            editing.metric === "mood"
+              ? (selected, onChange) => <MoodTagPicker selected={selected} onChange={onChange} />
+              : undefined
+          }
+          onClose={() => setEditing(null)}
+          onSaved={reload}
+          onDeleted={reload}
+        />
+      )}
+    </section>
   );
 }

@@ -1,228 +1,142 @@
 "use client";
-
-import { useMemo, useState } from "react";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-  type DotItemDotProps,
-} from "recharts";
+import { useState } from "react";
+import { colors, dateLabel, modes, scale, yTicks, type Point, type Trend, type Selection } from "@/lib/wellbeing";
+import { levelColor } from "@/lib/pain-mood";
 import type { MoodChartScheme } from "@/lib/app-settings";
-import { cn } from "@/lib/cn";
-import {
-  groupDailyAverages,
-  levelColor,
-  type TrendPoint,
-  type WellbeingMetric,
-} from "@/lib/pain-mood";
-import { localDateString, minutesToTime, timeToMinutes, to12h } from "@/lib/utils";
-
-export const RANGE_OPTIONS = [
-  { label: "Today", days: 0 as const },
-  { label: "7 days", days: 7 as const },
-  { label: "30 days", days: 30 as const },
-  { label: "90 days", days: 90 as const },
-];
-export type RangeDays = (typeof RANGE_OPTIONS)[number]["days"];
-
-export function rangeDatesForDays(
-  rangeDays: RangeDays,
-  today: string,
-): { start: string; end: string } {
-  if (rangeDays === 0) return { start: today, end: today };
-  const end = new Date(`${today}T00:00:00`);
-  const start = new Date(end);
-  start.setDate(start.getDate() - (rangeDays - 1));
-  return { start: localDateString(start), end: today };
-}
-
-// Extracted so a caller showing more than one TrendChart at once (e.g. a
-// combined pain + mood view) can render a single shared range control
-// instead of one per chart — see MedicationTrendModal.
-export function RangeTabs({
-  rangeDays,
-  onRangeChange,
-}: {
-  rangeDays: RangeDays;
-  onRangeChange: (days: RangeDays) => void;
-}) {
-  return (
-    <div className="pain-graph-range-tabs flex flex-wrap gap-2" role="group" aria-label="Date range">
-      {RANGE_OPTIONS.map((opt) => (
-        <button
-          key={opt.days}
-          type="button"
-          onClick={() => onRangeChange(opt.days)}
-          className={cn(
-            "rounded-control px-3 py-1.5 text-sm font-medium transition",
-            rangeDays === opt.days
-              ? "bg-gradient-brand text-white"
-              : "bg-brand-bg text-brand-text-muted hover:bg-brand-border",
-          )}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function renderDot(metric: WellbeingMetric, scheme: MoodChartScheme) {
-  function LevelDot(props: DotItemDotProps) {
-    const { cx, cy, payload, index } = props;
-    if (cx == null || cy == null) return null;
-    const level = (payload as { level: number }).level;
-    return (
-      <circle
-        key={`dot-${index}`}
-        cx={cx}
-        cy={cy}
-        r={5}
-        fill={levelColor(metric, level, scheme)}
-        stroke="#ffffff"
-        strokeWidth={1.5}
-      />
-    );
-  }
-  return LevelDot;
-}
-
-interface TrendChartProps {
-  metric: WellbeingMetric;
-  points: TrendPoint[];
-  rangeDays: RangeDays;
-  onRangeChange: (days: RangeDays) => void;
-  moodChartScheme?: MoodChartScheme;
-  // Hide the built-in range tabs when a caller already renders a single
-  // shared RangeTabs above more than one TrendChart (combined pain +
-  // mood view) — avoids showing the same date-range control twice.
-  hideRangeTabs?: boolean;
-}
 
 export function TrendChart({
-  metric,
-  points,
-  rangeDays,
-  onRangeChange,
-  moodChartScheme = "classic",
-  hideRangeTabs = false,
-}: TrendChartProps) {
-  const [drillDate, setDrillDate] = useState<string | null>(null);
-
-  // Reset the drill-down whenever rangeDays itself changes, not just on a
-  // click of this component's own tabs — a caller with hideRangeTabs (e.g.
-  // MedicationTrendModal's combined pain+mood view) changes rangeDays via
-  // an external RangeTabs, which wouldn't otherwise clear a stale drillDate
-  // left over from a previously selected day. Same "reset state when a
-  // prop changes" pattern WellbeingClient uses for its profile switch.
-  const [lastRangeDays, setLastRangeDays] = useState(rangeDays);
-  if (rangeDays !== lastRangeDays) {
-    setLastRangeDays(rangeDays);
-    setDrillDate(null);
+  chart,
+  jump,
+  selection,
+  scheme,
+}: {
+  chart: Trend;
+  jump: (p: Point) => void;
+  selection: Selection | null;
+  scheme?: MoodChartScheme;
+}) {
+  const [near, setNear] = useState<Point[]>([]);
+  const points = chart.series.flatMap((s) => s.points);
+  const label = (p: Point) =>
+    modes[p.metric] +
+    " " +
+    p.value.toFixed(1) +
+    "/10 · " +
+    dateLabel(p.date) +
+    (p.key ? " " + chart.rows.find((r) => r.source + ":" + r.id === p.key)?.time : "");
+  function pick(p: Point) {
+    const close = points.filter((q) => Math.abs(q.x - p.x) < 9 && Math.abs(q.y - p.y) < 9);
+    if (close.some((q) => q.key !== p.key || q.date !== p.date)) setNear(close);
+    else {
+      setNear([]);
+      jump(p);
+    }
   }
-
-  const showingDay = rangeDays === 0 ? (points[0]?.date ?? null) : drillDate;
-
-  const dayPoints = useMemo(() => {
-    if (!showingDay) return [];
-    return points
-      .filter((p) => p.date === showingDay)
-      .map((p) => ({ ...p, x: timeToMinutes(p.time) }))
-      .sort((a, b) => a.x - b.x);
-  }, [points, showingDay]);
-
-  const dailyAverages = useMemo(() => {
-    if (showingDay) return [];
-    return groupDailyAverages(points);
-  }, [points, showingDay]);
-
-  const hasData = showingDay ? dayPoints.length > 0 : dailyAverages.length > 0;
-  const metricLabel = metric === "pain" ? "Pain" : "Mood";
-  const showingDayLabel = showingDay
-    ? new Date(`${showingDay}T00:00:00`).toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
-    : "";
-
   return (
-    <div className="flex flex-col gap-3">
-      {!hideRangeTabs && <RangeTabs rangeDays={rangeDays} onRangeChange={onRangeChange} />}
-
-      {rangeDays > 0 && drillDate && (
-        <div className="mood-graph-day-banner flex items-center justify-between gap-3 text-sm">
-          <span className="font-semibold text-brand-text">Showing {showingDayLabel}</span>
-          <button
-            type="button"
-            onClick={() => setDrillDate(null)}
-            className="font-semibold text-brand-deep-blue hover:underline"
-          >
-            &larr; Back to trend
-          </button>
-        </div>
-      )}
-
-      {!hasData ? (
-        <p className="py-10 text-center text-sm text-brand-text-muted">
-          No {metric} level data recorded for this period.
-        </p>
-      ) : showingDay ? (
-        <ResponsiveContainer width="100%" height={220}>
-          <LineChart data={dayPoints}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-brand-border)" />
-            <XAxis
-              dataKey="x"
-              type="number"
-              domain={[0, 1440]}
-              tickFormatter={(v: number) => to12h(minutesToTime(v))}
+    <div>
+      <div className="flex flex-wrap gap-3 text-xs font-semibold">
+        {chart.series.map(({ metric }) => (
+          <span key={metric} className="flex items-center gap-1">
+            <span
+              className="w-6 border-t-[3px]"
+              style={{ borderColor: colors[metric], borderStyle: metric === "pain" ? "solid" : "dashed" }}
             />
-            <YAxis domain={[1, 10]} ticks={[1, 3, 5, 7, 10]} />
-            <Tooltip
-              formatter={(value) => [`${value}/10`, metricLabel]}
-              labelFormatter={(v) => to12h(minutesToTime(v as number))}
-            />
-            <Line
-              type="monotone"
-              dataKey="level"
-              stroke="var(--color-brand-blue)"
-              dot={renderDot(metric, moodChartScheme)}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      ) : (
-        <ResponsiveContainer width="100%" height={220}>
-          <LineChart
-            data={dailyAverages}
-            onClick={(state) => {
-              const label = state?.activeLabel;
-              if (typeof label === "string") setDrillDate(label);
+            {scale(metric)}
+          </span>
+        ))}
+      </div>
+      <svg className="w-full" viewBox="0 0 364 184" aria-label={chart.explanation}>
+        {yTicks.map((v) => (
+          <g key={v}>
+            <line x1="26" x2="338" y1={14 + (10 - v) * 16} y2={14 + (10 - v) * 16} stroke="#d7e6f8" />
+            <text x="4" y={18 + (10 - v) * 16} fontSize="10" fill="#526780">
+              {v}
+            </text>
+          </g>
+        ))}
+        {chart.ticks.map((t) => (
+          <text key={t.x} x={t.x} y="178" textAnchor="middle" fontSize="10" fill="#526780">
+            {t.label}
+          </text>
+        ))}
+        {!chart.single &&
+          chart.changes.map((c, i) => (
+            <line key={i} x1={c.x} x2={c.x} y1="6" y2="158" stroke="#8552b6" strokeDasharray="2 3">
+              <title>{c.label}</title>
+            </line>
+          ))}
+        {chart.series.map(
+          ({ line, metric, points }) =>
+            points.length > 1 && (
+              <polyline
+                key={metric}
+                fill="none"
+                stroke={colors[metric]}
+                strokeWidth="2"
+                strokeDasharray={metric === "mood" ? "6 4" : undefined}
+                points={line}
+              />
+            ),
+        )}
+        {points.map((p, i) => (
+          <g
+            key={i}
+            role="button"
+            aria-label={label(p)}
+            tabIndex={0}
+            className="cursor-pointer"
+            onClick={() => pick(p)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                pick(p);
+              }
             }}
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-brand-border)" />
-            <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} />
-            <YAxis domain={[1, 10]} ticks={[1, 3, 5, 7, 10]} />
-            <Tooltip formatter={(value) => [`${Number(value).toFixed(1)}/10`, metricLabel]} />
-            <Line
-              type="monotone"
-              dataKey="level"
-              stroke="var(--color-brand-blue)"
-              dot={renderDot(metric, moodChartScheme)}
-              isAnimationActive={false}
-              className="cursor-pointer"
+            <title>{label(p)}</title>
+            <circle
+              cx={p.x}
+              cy={p.y}
+              r={selection?.key && selection.key === p.key ? 7 : 4.8}
+              fill={chart.mode === "compare" ? colors[p.metric] : levelColor(p.metric, p.value, scheme)}
+              stroke={selection?.key && selection.key === p.key ? "#102b57" : "white"}
+              strokeWidth="1.5"
             />
-          </LineChart>
-        </ResponsiveContainer>
+            <circle cx={p.x} cy={p.y} r="10" fill="transparent" />
+          </g>
+        ))}
+      </svg>
+      {near.length > 0 && (
+        <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto">
+          {near.map((p, i) => (
+            <button
+              className="rounded-control bg-brand-bg p-2 text-xs"
+              key={i}
+              onClick={() => {
+                setNear([]);
+                jump(p);
+              }}
+            >
+              {label(p)}
+            </button>
+          ))}
+        </div>
       )}
-      {!showingDay && hasData && (
-        <p className="text-xs text-brand-text-muted">
-          Tip: click a point to see that day&apos;s levels throughout the day.
-        </p>
+      <p className="text-xs text-brand-text-muted">
+        {chart.explanation}.{" "}
+        {chart.single ? "Select a reading to see its log." : "Select a day to see its readings and logs."}
+      </p>
+      {chart.changes.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-purple-800">
+            Medication changes ({chart.changes.length})
+          </summary>
+          {chart.changes.map((c, i) => (
+            <p key={i}>
+              {dateLabel(c.date)} · {c.label}
+            </p>
+          ))}
+        </details>
       )}
     </div>
   );

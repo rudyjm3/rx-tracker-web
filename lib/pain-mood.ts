@@ -1,3 +1,4 @@
+import { localDateString } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { getCurrentUserId } from "@/lib/medications";
 import { getSetting, setSetting } from "@/lib/app-settings";
@@ -68,11 +69,13 @@ export async function getStandaloneLogs(
   profileId?: string | null,
 ): Promise<StandalonePainMoodLog[]> {
   const supabase = createClient();
+  const until = new Date(endDate + "T00:00:00");
+  until.setDate(until.getDate() + 1);
   let query = supabase
     .from("standalone_pain_mood_logs")
     .select("*")
-    .gte("logged_at", `${startDate}T00:00:00`)
-    .lte("logged_at", `${endDate}T23:59:59`);
+    .gte("logged_at", new Date(startDate + "T00:00:00").toISOString())
+    .lt("logged_at", until.toISOString());
   query = medicationId === null
     ? query.is("medication_id", null)
     : query.eq("medication_id", medicationId);
@@ -291,7 +294,9 @@ function mapStandaloneLogToPoint(
   log: StandalonePainMoodLog,
   col: "pain_level" | "mood_level",
 ): TrendPoint {
-  const [date, time] = log.logged_at.split("T");
+  const stamp = new Date(log.logged_at);
+  const date = localDateString(stamp);
+  const time = stamp.toTimeString();
   return {
     id: log.id,
     date,

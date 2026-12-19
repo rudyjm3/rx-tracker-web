@@ -22,6 +22,8 @@ import type { Medication } from "@/lib/types/medications";
 // StandalonePainMoodLog directly, since callers build it straight from a
 // TrendPoint plus the medication id already fixed by the history query.
 export interface EditableLevelLog {
+  pain?: number | null;
+  mood?: number | null;
   id: string;
   level: number;
   medicationId: string | null;
@@ -123,11 +125,11 @@ function EditLevelLogForm({
     try {
       await updateStandaloneLog(log.id, {
         medicationId: medicationId === INDEPENDENT ? null : medicationId,
-        painLevel: metric === "pain" ? level : null,
-        moodLevel: metric === "mood" ? level : null,
+        painLevel: metric === "pain" ? level : log.pain ?? null,
+        moodLevel: metric === "mood" ? level : log.mood ?? null,
         note: note.trim(),
         tags: tags.join(","),
-        loggedAt: `${date}T${time}:00`,
+        loggedAt: new Date(`${date}T${time}:00`).toISOString(),
       });
       onSaved();
     } catch (err) {
@@ -240,7 +242,7 @@ function EditLevelLogForm({
             <Button type="button" variant="ghost" onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="button" onClick={handleSave} disabled={saving || level === null}>
+            <Button type="button" onClick={handleSave} disabled={saving || !date || !time || level === null}>
               {saving ? "Saving…" : "Save"}
             </Button>
           </div>
