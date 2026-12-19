@@ -7,6 +7,8 @@ import {
   validPeriod,
   options,
   matches,
+  HISTORY_LIMIT,
+  hasHiddenMatch,
   type Selection,
   type Mode,
   type Data,
@@ -53,9 +55,9 @@ export function useTrend(data: Data, { mode, filter, period: { start, end } }: C
     [day, data, mode, filter, full],
   );
   const index = full.rows.findIndex((row) => matches(row, selection));
-  const visible = expanded ? full.rows : full.rows.slice(0, 10);
+  const visible = expanded ? full.rows : full.rows.slice(0, HISTORY_LIMIT);
   function jump(point: Selection) {
-    if (full.rows.findIndex((r) => matches(r, point)) >= 10) expand(true);
+    if (hasHiddenMatch(full.rows, point)) expand(true);
     select(point);
   }
   function reset() {

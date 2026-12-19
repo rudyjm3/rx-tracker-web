@@ -198,6 +198,10 @@ export type Trend = ReturnType<typeof buildTrend>;
 export function matches(row: Reading, selection: Selection | null) {
   return !!selection && (selection.key ? selection.key === keyOf(row) : row.date === selection.date);
 }
+export const HISTORY_LIMIT = 10;
+export function hasHiddenMatch(rows: Reading[], selection: Selection) {
+  return rows.some((row, index) => index >= HISTORY_LIMIT && matches(row, selection));
+}
 export const scale = (metric: Metric) =>
   metric === "pain" ? "Pain · 1 minimal to 10 severe" : "Mood · 1 very low to 10 excellent";
 export const yTicks = [1, 3, 5, 7, 10];

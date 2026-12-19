@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { clock, dateLabel, keyOf, matches, titleFor, type Metric, type Reading } from "@/lib/wellbeing";
+import { HISTORY_LIMIT, clock, dateLabel, keyOf, matches, titleFor, type Metric, type Reading } from "@/lib/wellbeing";
 import type { useTrend } from "@/lib/use-wellbeing";
 import type { Medication } from "@/lib/types/medications";
 import { EditLevelLogDialog } from "./EditLevelLogDialog";
@@ -35,7 +35,7 @@ export function LevelHistoryList({
     <section className="rounded-card border border-brand-border bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-bold text-brand-navy">{titleFor(full.mode)} log history</h3>
-        {full.rows.length > 10 && (
+        {full.rows.length > HISTORY_LIMIT && (
           <button className="font-semibold text-brand-deep-blue" onClick={toggle} aria-expanded={expanded}>
             {expanded ? "View less" : "View more"}
           </button>

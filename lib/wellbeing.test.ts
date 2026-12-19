@@ -7,6 +7,7 @@ import {
   validPeriod,
   reportRows,
   matches,
+  hasHiddenMatch,
   keyOf,
   type Reading,
 } from "./wellbeing.ts";
@@ -87,4 +88,16 @@ test("all matching rows are printable, hidden details and other metric stay out"
   const rows = reportRows({ trend, scope: "All", options: { ...defaults, comments: false } });
   assert.equal(rows.length, 12);
   assert.ok(rows.every((r) => !r.details && !r.scores.includes("Mood")));
+});
+
+test("day selection reveals matches spanning the history cutoff while exact selections stay scoped", () => {
+  const date = "2026-03-01";
+  const rows = Array.from({ length: 13 }, (_, i) => ({
+    ...reading(13 - i, 4, 6),
+    ...(i >= 8 ? { date } : {}),
+  }));
+  assert.equal(hasHiddenMatch(rows, { date }), true);
+  assert.equal(hasHiddenMatch(rows.slice(0, 10), { date }), false);
+  assert.equal(hasHiddenMatch(rows, { date, key: keyOf(rows[9]) }), false);
+  assert.equal(hasHiddenMatch(rows, { date, key: keyOf(rows[10]) }), true);
 });
