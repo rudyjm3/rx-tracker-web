@@ -5,6 +5,7 @@ import { Bell, ClipboardList, ShieldAlert, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useActiveProfile } from "@/components/layout/ActiveProfileProvider";
+import { useAuth } from "@/components/layout/AuthProvider";
 import { useReactionForm } from "@/components/profile/ReactionFormProvider";
 import { ALLERGY_LIST_TITLE } from "@/lib/allergies";
 import { getPendingReactions, removePendingReaction } from "@/lib/pending-reactions";
@@ -36,7 +37,14 @@ export function NotificationBell() {
   const queryClient = useQueryClient();
   const { openReactionForm } = useReactionForm();
   const { familyProfiles } = useActiveProfile();
-  const pendingQuery = useQuery({ queryKey: ["pending-reactions"], queryFn: getPendingReactions });
+  // Keyed by account: the query cache outlives sign-out, and these carry
+  // medication names.
+  const { user } = useAuth();
+  const pendingQuery = useQuery({
+    queryKey: ["pending-reactions", user?.id],
+    queryFn: getPendingReactions,
+    enabled: !!user,
+  });
   const pending = pendingQuery.data ?? [];
   const count = alerts.length + pending.length + (needsSetup ? 1 : 0);
 
