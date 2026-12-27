@@ -19,14 +19,36 @@ import { applyAffectedLogActions, getLogsAfterDate } from "@/lib/dose-logs";
 import { isFutureLocalDate, todayLocalDate } from "@/lib/effective-date";
 import { AffectedDosesReview, type AffectedChoices } from "./AffectedDosesReview";
 import type { Medication } from "@/lib/types/medications";
+import type { AllergyType } from "@/lib/types/profile";
+import { ALLERGY_LIST_TITLE } from "@/lib/allergies";
+import { savePendingReaction, type PendingReaction } from "@/lib/pending-reactions";
+import { useReactionForm } from "@/components/profile/ReactionFormProvider";
 
 const REASONS = [
   "End of regimen",
   "Dose change",
   "Side effects",
+  "Adverse reaction",
+  "Allergic",
   "Doctor's orders",
   "Other",
 ] as const;
+
+// Reasons that offer to record the medication on the allergy/reaction list,
+// and the entry type each one preselects.
+const REACTION_TYPES: Partial<Record<string, AllergyType>> = {
+  "Side effects": "side_effect",
+  "Adverse reaction": "adverse_reaction",
+  Allergic: "allergy",
+};
+
+const ADD_CHOICES = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+  { value: "later", label: "Do it later" },
+] as const;
+
+type AddChoice = (typeof ADD_CHOICES)[number]["value"];
 
 interface DiscontinueModalProps {
   open: boolean;
@@ -45,6 +67,8 @@ export function DiscontinueModal({
   initialLastDay,
 }: DiscontinueModalProps) {
   const queryClient = useQueryClient();
+  const { openReactionForm } = useReactionForm();
+  const [addChoice, setAddChoice] = useState<AddChoice | null>(null);
   const [reason, setReason] = useState<string>(
     initialReason && (REASONS as readonly string[]).includes(initialReason) ? initialReason : REASONS[0],
   );
@@ -63,21 +87,41 @@ export function DiscontinueModal({
   });
   const shownLogs = isPast ? affectedLogs : [];
 
+  const reactionType = REACTION_TYPES[reason];
+
   const mutation = useMutation({
     mutationFn: async () => {
       await deactivateMedication(medication.id, reason, comment, lastDay);
+      // "Yes" is saved as a reminder too, so closing the form (or losing the
+      // page) doesn't lose it; saving the entry clears it.
+      let pending: PendingReaction | null = null;
+      let reminderFailed = false;
+      if (reactionType && (addChoice === "yes" || addChoice === "later")) {
+        pending = {
+          medicationId: medication.id,
+          medicationName: medication.name,
+          profileId: medication.profile_id,
+          allergyType: reactionType,
+        };
+        try {
+          await savePendingReaction(pending);
+        } catch {
+          reminderFailed = true;
+        }
+      }
       // The status change is committed; if applying the review fails, keep it
       // and say so rather than pretending nothing happened.
       try {
         await applyAffectedLogActions(
           shownLogs.map((l) => ({ logId: l.id, action: choices[l.id] ?? "keep" })),
         );
-        return null;
+        return { logError: null, pending, reminderFailed };
       } catch (err) {
-        return err instanceof Error ? err.message : "Couldn't update those doses";
+        const logError = err instanceof Error ? err.message : "Couldn't update those doses";
+        return { logError, pending, reminderFailed };
       }
     },
-    onSuccess: (logError) => {
+    onSuccess: ({ logError, pending, reminderFailed }) => {
       if (logError) {
         toast.error(`${medication.name} was discontinued, but the dose changes failed: ${logError}`);
       } else {
@@ -89,6 +133,12 @@ export function DiscontinueModal({
       for (const key of ["dose-logs", "calendar-logs", "calendar-markers", "dose-log-history", "medication-status-events"]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
+      queryClient.invalidateQueries({ queryKey: ["pending-reactions"] });
+      if (reminderFailed && addChoice === "later") {
+        toast.error(`Couldn't save the reminder. Add ${medication.name} from your profile instead.`);
+      }
+      if (pending && addChoice === "yes") openReactionForm(pending);
+      setAddChoice(null);
       setComment("");
       setReason(REASONS[0]);
       setLastDay(todayLocalDate());
@@ -108,6 +158,10 @@ export function DiscontinueModal({
     }
     // Wait for the review list for this date before applying anything.
     if (isPast && affectedLoading) return;
+    if (reactionType && !addChoice) {
+      toast.error(`Choose whether to add this to your ${ALLERGY_LIST_TITLE} list`);
+      return;
+    }
     mutation.mutate();
   }
 
@@ -138,6 +192,28 @@ export function DiscontinueModal({
               </label>
             ))}
           </div>
+          {reactionType && (
+            <fieldset className="flex flex-col gap-2 rounded-card border border-brand-border bg-brand-bg p-3">
+              <legend className="sr-only">Add to {ALLERGY_LIST_TITLE}</legend>
+              <span aria-hidden="true" className="text-sm font-semibold text-brand-navy">
+                Add this to your “{ALLERGY_LIST_TITLE}” list?
+              </span>
+              <div className="flex flex-wrap gap-4">
+                {ADD_CHOICES.map((c) => (
+                  <label key={c.value} className="flex items-center gap-2 text-sm text-brand-text">
+                    <input
+                      type="radio"
+                      name="add-to-reactions"
+                      value={c.value}
+                      checked={addChoice === c.value}
+                      onChange={() => setAddChoice(c.value)}
+                    />
+                    {c.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <Field label="Last day taking it">
             <input
               type="date"

@@ -67,7 +67,7 @@ const FAQS: FaqItem[] = [
         family member&apos;s profile shows their own medications, schedule, and history
         separately from yours; a banner appears reminding you which profile is active, with a
         one-click way back to your own. Each family member&apos;s data (medications, dose logs,
-        allergies, and so on) is kept completely separate from yours and everyone else&apos;s.
+        allergies and adverse reactions, and so on) is kept completely separate from yours and everyone else&apos;s.
       </p>
     ),
   },

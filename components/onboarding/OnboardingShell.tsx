@@ -191,8 +191,8 @@ export function OnboardingShell() {
       </div>
 
       <div className="mb-6 mt-4 flex items-center gap-2">
-        {STEP_KEYS.map((key, i) => {
-          if (!applicable[i]) return null;
+        {STEP_KEYS.filter((_, i) => applicable[i]).map((key, visibleIndex) => {
+          const i = STEP_KEYS.indexOf(key);
           const stepNumber = i + 1;
           const isActive = stepNumber === step;
           const isDone = stepNumber < step || stepNumber <= furthestStep;
@@ -202,11 +202,16 @@ export function OnboardingShell() {
               type="button"
               disabled={!isDone}
               onClick={() => void goToStep(stepNumber, stepNumber >= step ? 1 : -1)}
-              className="flex flex-1 flex-col items-center gap-1 disabled:cursor-default"
+              aria-current={isActive ? "step" : undefined}
+              className={cn(
+                "group flex flex-1 flex-col items-center gap-1",
+                isDone && !isActive ? "cursor-pointer" : "cursor-default",
+              )}
             >
               <div
                 className={cn(
                   "flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold",
+                  isDone && !isActive && "group-hover:ring-2 group-hover:ring-brand-cyan",
                   isActive
                     ? "bg-gradient-brand text-white"
                     : isDone
@@ -214,12 +219,13 @@ export function OnboardingShell() {
                       : "bg-brand-bg text-brand-text-muted",
                 )}
               >
-                {stepNumber}
+                {visibleIndex + 1}
               </div>
               <span
                 className={cn(
                   "text-xs",
                   isActive ? "text-brand-text" : "text-brand-text-muted",
+                  isDone && !isActive && "group-hover:text-brand-deep-blue",
                 )}
               >
                 {STEP_LABELS[i]}

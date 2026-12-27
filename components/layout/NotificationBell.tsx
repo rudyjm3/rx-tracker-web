@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, ClipboardList, X } from "lucide-react";
+import { Bell, ClipboardList, ShieldAlert, X } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { useActiveProfile } from "@/components/layout/ActiveProfileProvider";
+import { useAuth } from "@/components/layout/AuthProvider";
+import { useReactionForm } from "@/components/profile/ReactionFormProvider";
+import { ALLERGY_LIST_TITLE } from "@/lib/allergies";
+import { getPendingReactions, removePendingReaction } from "@/lib/pending-reactions";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,7 +34,34 @@ export function NotificationBell() {
   // Not dismissable: it clears itself once setup is finished, and hiding
   // the banner never touches it.
   const { needsSetup, name } = useResumeSetup();
-  const count = alerts.length + (needsSetup ? 1 : 0);
+  const queryClient = useQueryClient();
+  const { openReactionForm } = useReactionForm();
+  const { familyProfiles } = useActiveProfile();
+  // Keyed by account: the query cache outlives sign-out, and these carry
+  // medication names.
+  const { user } = useAuth();
+  const pendingQuery = useQuery({
+    queryKey: ["pending-reactions", user?.id],
+    queryFn: getPendingReactions,
+    enabled: !!user,
+  });
+  const pending = pendingQuery.data ?? [];
+  const count = alerts.length + pending.length + (needsSetup ? 1 : 0);
+
+  function listOwner(profileId: string | null) {
+    if (!profileId) return "your";
+    const member = familyProfiles.find((p) => p.id === profileId);
+    return member ? `${member.display_name}'s` : "your family member's";
+  }
+
+  async function dismissPending(medicationId: string) {
+    try {
+      await removePendingReaction(medicationId);
+      queryClient.invalidateQueries({ queryKey: ["pending-reactions"] });
+    } catch {
+      toast.error("Couldn't dismiss that reminder");
+    }
+  }
 
   return (
     <DropdownMenu>
@@ -66,6 +100,32 @@ export function NotificationBell() {
             </div>
           </div>
         )}
+        {pending.map((item) => (
+          <div key={item.medicationId} className="flex items-start gap-2 border-l-4 border-status-warning px-3 py-2">
+            <ShieldAlert size={16} className="mt-0.5 shrink-0 text-status-warning" />
+            <div className="min-w-0 flex-1">
+              <p className="break-words font-medium text-brand-text">
+                Add {item.medicationName} to {listOwner(item.profileId)} {ALLERGY_LIST_TITLE} list
+              </p>
+              <DropdownMenuItem
+                onSelect={() => openReactionForm(item)}
+                className="mt-2 inline-flex w-auto rounded-control bg-brand-deep-blue px-3 py-1 text-xs font-semibold text-white hover:opacity-90 data-[highlighted]:bg-brand-deep-blue data-[highlighted]:ring-2 data-[highlighted]:ring-brand-cyan"
+              >
+                Add now
+              </DropdownMenuItem>
+            </div>
+            <DropdownMenuItem
+              onSelect={(e) => {
+                e.preventDefault();
+                void dismissPending(item.medicationId);
+              }}
+              aria-label={`Dismiss reminder for ${item.medicationName}`}
+              className="rounded-full p-1 text-brand-text-muted"
+            >
+              <X size={16} />
+            </DropdownMenuItem>
+          </div>
+        ))}
         {count === 0 ? (
           <p className="px-3 py-4 text-center text-sm text-brand-text-muted">
             You&apos;re all caught up.

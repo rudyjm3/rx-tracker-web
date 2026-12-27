@@ -1,3 +1,10 @@
+import {
+  ALLERGY_CATEGORY_LABELS,
+  ALLERGY_TYPE_LABELS,
+  allergySeverityLevel,
+  allergySeverityText,
+} from "@/lib/allergies";
+import { SeverityBar } from "@/components/ui/SeverityBar";
 import Image from "next/image";
 import { FeedbackChip, feedbackChipTypes } from "@/components/ui/FeedbackChip";
 import { MedTypeBadge } from "@/components/ui/MedTypeBadge";
@@ -203,18 +210,44 @@ export function ReportSummary({ data }: { data: DoctorVisitReportData }) {
         </div>
       </header>
 
-      <ReportSection title="Known Allergies & Intolerances">
+      <ReportSection title="Known Allergies and Adverse Reactions">
         <ReportTable
           rowKey={(a) => a.id}
           columns={[
-            { header: "Substance", render: (a) => <span className="text-brand-text">{a.name}</span> },
             {
-              header: "Type",
-              render: (a) => (a.allergy_type === "allergy" ? "Allergy" : "Intolerance"),
+              header: "Substance",
+              render: (a) => (
+                <span className="text-brand-text">
+                  {a.name}
+                  {!a.is_active && <span className="text-brand-text-muted"> (no longer current)</span>}
+                </span>
+              ),
             },
+            { header: "Type", render: (a) => ALLERGY_TYPE_LABELS[a.allergy_type] },
+            { header: "Category", render: (a) => (a.category ? ALLERGY_CATEGORY_LABELS[a.category] : "—") },
+            {
+              header: "Severity",
+              render: (a) => {
+                const label = allergySeverityText(a);
+                if (!label) return "—";
+                return (
+                  <span className="flex flex-col items-start gap-1">
+                    <span
+                      className={
+                        a.life_threatening ? "font-semibold text-status-danger" : "font-semibold text-brand-text"
+                      }
+                    >
+                      {label}
+                    </span>
+                    <SeverityBar level={allergySeverityLevel(a)} className="[print-color-adjust:exact]" />
+                  </span>
+                );
+              },
+            },
+            { header: "Notes", render: (a) => a.notes || "—" },
           ]}
           rows={data.allergies}
-          emptyLabel="No allergies recorded."
+          emptyLabel="No allergies or adverse reactions recorded."
         />
       </ReportSection>
 
