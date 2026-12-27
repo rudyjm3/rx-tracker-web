@@ -34,12 +34,12 @@ import {
 import {
   calculateAge,
   fallbackDisplayName,
-  formatFeetInches,
   formatMemberSince,
   formatUpdatedDate,
-  heightToInches,
 } from "@/lib/utils";
 import type { UserProfile } from "@/lib/types/profile";
+import { HeightField } from "@/components/profile/HeightField";
+import { heightChanged, heightDraft, parseHeight, formatHeight } from "@/lib/height";
 
 export function ProfileClient() {
   const { user } = useAuth();
@@ -131,7 +131,7 @@ export function ProfileClient() {
           {profile?.height_value != null && (
             <Row
               label="Height"
-              value={`${profile.height_value} ${profile.height_unit} (${formatFeetInches(heightToInches(profile.height_value, profile.height_unit ?? "in"))})`}
+              value={formatHeight(profile.height_value, profile.height_unit)}
               subValue={
                 profile.height_updated_at
                   ? `Last updated ${formatUpdatedDate(profile.height_updated_at)}`
@@ -392,10 +392,9 @@ function EditProfileForm({ profile, email, onSaved, onCancel }: EditProfileFormP
   const [lastName, setLastName] = useState(profile?.last_name ?? "");
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
   const [birthDate, setBirthDate] = useState(profile?.birth_date ?? "");
-  const [heightValue, setHeightValue] = useState(
-    profile?.height_value != null ? String(profile.height_value) : "",
+  const [height, setHeight] = useState(() =>
+    heightDraft({ value: profile?.height_value, unit: profile?.height_unit }),
   );
-  const [heightUnit, setHeightUnit] = useState(profile?.height_unit ?? "in");
   const [weightValue, setWeightValue] = useState(
     profile?.weight_value != null ? String(profile.weight_value) : "",
   );
@@ -419,13 +418,10 @@ function EditProfileForm({ profile, email, onSaved, onCancel }: EditProfileFormP
       const trimmedDisplay = displayName.trim() || fallbackDisplayName(trimmedFirst, trimmedLast, email);
       if (!trimmedDisplay) throw new Error("Enter a display name or a first name.");
 
-      const heightNum = heightValue.trim() ? Number(heightValue) : null;
-      if (heightNum !== null) {
-        const bounds = heightUnit === "cm" ? [50, 274] : [20, 108];
-        if (heightNum < bounds[0] || heightNum > bounds[1]) {
-          throw new Error("Height value is out of range.");
-        }
-      }
+      const storedHeight = { value: profile?.height_value, unit: profile?.height_unit };
+      const parsedHeight = parseHeight(height, storedHeight);
+      if (!parsedHeight.ok) throw new Error(parsedHeight.error);
+      const heightNum = parsedHeight.value;
 
       const weightNum = weightValue.trim() ? Number(weightValue) : null;
       if (weightNum !== null) {
@@ -435,9 +431,7 @@ function EditProfileForm({ profile, email, onSaved, onCancel }: EditProfileFormP
         }
       }
 
-      const heightChanged =
-        heightNum !== (profile?.height_value ?? null) ||
-        (heightNum !== null && heightUnit !== (profile?.height_unit ?? "in"));
+      const heightIsNew = heightChanged(height, storedHeight);
       const weightChanged =
         weightNum !== (profile?.weight_value ?? null) ||
         (weightNum !== null && weightUnit !== (profile?.weight_unit ?? "lb"));
@@ -458,9 +452,9 @@ function EditProfileForm({ profile, email, onSaved, onCancel }: EditProfileFormP
         display_name: trimmedDisplay,
         birth_date: birthDate || null,
         height_value: heightNum,
-        height_unit: heightNum !== null ? heightUnit : null,
+        height_unit: heightNum !== null ? parsedHeight.unit : null,
         height_updated_at:
-          heightNum === null ? null : heightChanged ? new Date().toISOString() : (profile?.height_updated_at ?? null),
+          heightNum === null ? null : heightIsNew ? new Date().toISOString() : (profile?.height_updated_at ?? null),
         weight_value: weightNum,
         weight_unit: weightNum !== null ? weightUnit : null,
         weight_updated_at:
@@ -518,26 +512,7 @@ function EditProfileForm({ profile, email, onSaved, onCancel }: EditProfileFormP
             onChange={(e) => setBirthDate(e.target.value)}
           />
         </Field>
-        <Field label="Height">
-          <div className="flex items-center gap-3">
-            <input
-              type="number"
-              step="0.1"
-              min="0"
-              className={`${inputClass} w-28`}
-              value={heightValue}
-              onChange={(e) => setHeightValue(e.target.value)}
-            />
-            <select
-              className={inputClass}
-              value={heightUnit}
-              onChange={(e) => setHeightUnit(e.target.value)}
-            >
-              <option value="in">in</option>
-              <option value="cm">cm</option>
-            </select>
-          </div>
-        </Field>
+        <HeightField draft={height} onChange={setHeight} />
         <Field label="Weight">
           <div className="flex items-center gap-3">
             <input

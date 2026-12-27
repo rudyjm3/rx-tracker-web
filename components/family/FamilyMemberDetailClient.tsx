@@ -10,7 +10,8 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { getFamilyProfile } from "@/lib/family";
-import { calculateAge, formatFeetInches, formatUpdatedDate, heightToInches } from "@/lib/utils";
+import { calculateAge, formatUpdatedDate } from "@/lib/utils";
+import { formatHeight } from "@/lib/height";
 
 interface FamilyMemberDetailClientProps {
   profileId: string;
@@ -99,7 +100,7 @@ export function FamilyMemberDetailClient({ profileId }: FamilyMemberDetailClient
           {profile.height_value != null && (
             <Row
               label="Height"
-              value={`${profile.height_value} ${profile.height_unit} (${formatFeetInches(heightToInches(profile.height_value, profile.height_unit ?? "in"))})`}
+              value={formatHeight(profile.height_value, profile.height_unit)}
               subValue={
                 profile.height_updated_at
                   ? `Last updated ${formatUpdatedDate(profile.height_updated_at)}`
