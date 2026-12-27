@@ -1,7 +1,8 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -21,18 +22,27 @@ export function AuthProvider({
 }) {
   const [user, setUser] = useState<User | null>(initialUser);
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const userIdRef = useRef(initialUser?.id ?? null);
 
   useEffect(() => {
     const supabase = createClient();
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Cached queries hold health information and most aren't keyed by
+      // account, so drop them all when the signed-in user changes.
+      const userId = session?.user.id ?? null;
+      if (userId !== userIdRef.current) {
+        userIdRef.current = userId;
+        queryClient.clear();
+      }
       setUser(session?.user ?? null);
       router.refresh();
     });
 
     return () => subscription.unsubscribe();
-  }, [router]);
+  }, [router, queryClient]);
 
   async function signOut() {
     const supabase = createClient();
