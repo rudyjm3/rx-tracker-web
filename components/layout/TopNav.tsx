@@ -56,7 +56,7 @@ export function TopNav() {
   const currentColor = activeProfile?.avatar_color ?? "#6366f1";
 
   return (
-    <header data-no-print className="border-b border-brand-border bg-brand-card">
+    <header data-no-print className="sticky top-0 z-40 border-b border-brand-border bg-brand-card">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
         <Link href="/dashboard" className="flex items-center gap-2">
           <Image

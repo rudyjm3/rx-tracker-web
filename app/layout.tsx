@@ -4,6 +4,7 @@ import "./globals.css";
 import { createClient } from "@/lib/supabase/server";
 import { AuthProvider } from "@/components/layout/AuthProvider";
 import { ActiveProfileProvider } from "@/components/layout/ActiveProfileProvider";
+import { ReactionFormProvider } from "@/components/profile/ReactionFormProvider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { Toaster } from "sonner";
 
@@ -48,7 +49,7 @@ export default async function RootLayout({
         <QueryProvider>
           <AuthProvider initialUser={user}>
             <ActiveProfileProvider>
-              {children}
+              <ReactionFormProvider>{children}</ReactionFormProvider>
               <Toaster richColors position="top-center" />
             </ActiveProfileProvider>
           </AuthProvider>

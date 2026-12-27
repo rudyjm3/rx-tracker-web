@@ -18,6 +18,7 @@ import {
 import { saveDraft, deleteDraft, type ParsedDraft } from "@/lib/drafts";
 import { defaultFormValues, type MedicationFormValues } from "@/components/medications/wizard/schema";
 import { DailyMedAutocomplete } from "@/components/medications/wizard/DailyMedAutocomplete";
+import { DOSE_FORM_OPTIONS, DOSE_UNIT_OPTIONS } from "@/components/medications/wizard/dose-forms";
 import { useOnboarding } from "./OnboardingContext";
 
 const identitySchema = z.object({
@@ -68,6 +69,17 @@ function IdentityForm({
     defaultValues: identityDefaults(draft),
   });
 
+  // Drafts saved while these were free-text fields may hold a value that isn't
+  // in the list; keep it selectable so editing doesn't silently clear it.
+  const savedUnit = draft?.formData.doseUnit;
+  const savedForm = draft?.formData.doseForm;
+  const unitOptions: string[] = [...DOSE_UNIT_OPTIONS];
+  if (savedUnit && !unitOptions.includes(savedUnit)) unitOptions.push(savedUnit);
+  const formOptions: { value: string; label: string }[] = [...DOSE_FORM_OPTIONS];
+  if (savedForm && !formOptions.some((o) => o.value === savedForm)) {
+    formOptions.push({ value: savedForm, label: savedForm });
+  }
+
   // Editing the dose by hand invalidates the picked suggestion's SPL match.
   const clearDailyMedMatch = { onChange: () => form.setValue("dailymedSetId", "") };
 
@@ -105,10 +117,24 @@ function IdentityForm({
             <input type="number" step="any" className={inputClass} {...form.register("doseAmount", clearDailyMedMatch)} />
           </Field>
           <Field label="Unit">
-            <input type="text" placeholder="mg" className={inputClass} {...form.register("doseUnit", clearDailyMedMatch)} />
+            <select className={inputClass} {...form.register("doseUnit", clearDailyMedMatch)}>
+              <option value="">-- select --</option>
+              {unitOptions.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label="Form">
-            <input type="text" placeholder="tablet" className={inputClass} {...form.register("doseForm")} />
+            <select className={inputClass} {...form.register("doseForm")}>
+              <option value="">-- select --</option>
+              {formOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <Field label="Type">

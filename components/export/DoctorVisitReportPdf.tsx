@@ -17,6 +17,13 @@ import { formatPrescribedDose, type MedicationLabelInput } from "@/lib/medicatio
 import type { DoseHistoryEntry } from "@/lib/medications";
 import { formatStatusRange, periodCrossesYear, type MissedDoseSummaryRow } from "@/lib/missed-dose-summary";
 import { levelColor, type DailyAverage, type WellbeingMetric } from "@/lib/pain-mood";
+import {
+  ALLERGY_CATEGORY_LABELS,
+  ALLERGY_TYPE_LABELS,
+  allergySeverityLevel,
+  allergySeverityText,
+  SEVERITY_SEGMENT_COLORS,
+} from "@/lib/allergies";
 import type { SideEffectRow } from "@/lib/side-effects";
 import type { ProfileAllergyWithName } from "@/lib/types/profile";
 import { formatLongDate, formatShortDate, localDateFromTimestamp, to12h } from "@/lib/utils";
@@ -189,6 +196,25 @@ interface Column<T> {
   header: string;
   flex: number;
   render: (row: T) => ReactNode;
+}
+
+function SeverityPdf({ allergy }: { allergy: ProfileAllergyWithName }) {
+  const label = allergySeverityText(allergy);
+  if (!label) return <Text style={styles.td}>—</Text>;
+  const level = allergySeverityLevel(allergy);
+  return (
+    <View>
+      <Text style={[styles.td, allergy.life_threatening ? { color: DANGER } : {}]}>{label}</Text>
+      <View style={{ flexDirection: "row", marginTop: 2 }}>
+        {SEVERITY_SEGMENT_COLORS.map((color, i) => (
+          <View
+            key={color}
+            style={{ width: 13, height: 4, marginRight: 2, borderRadius: 2, backgroundColor: i < level ? color : BORDER }}
+          />
+        ))}
+      </View>
+    </View>
+  );
 }
 
 function PdfTable<T>({ columns, rows, emptyLabel }: { columns: Column<T>[]; rows: T[]; emptyLabel: string }) {
@@ -482,18 +508,29 @@ export function DoctorVisitReportPdf({ data }: { data: DoctorVisitReportData }) 
 
         <View style={styles.body}>
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Known Allergies &amp; Intolerances</Text>
+            <Text style={styles.sectionTitle}>Known Allergies and Adverse Reactions</Text>
             <PdfTable
               columns={[
-                { header: "Substance", flex: 2, render: (a: ProfileAllergyWithName) => a.name },
                 {
-                  header: "Type",
-                  flex: 1,
-                  render: (a: ProfileAllergyWithName) => (a.allergy_type === "allergy" ? "Allergy" : "Intolerance"),
+                  header: "Substance",
+                  flex: 1.6,
+                  render: (a: ProfileAllergyWithName) => (a.is_active ? a.name : `${a.name} (no longer current)`),
                 },
+                { header: "Type", flex: 1.2, render: (a: ProfileAllergyWithName) => ALLERGY_TYPE_LABELS[a.allergy_type] },
+                {
+                  header: "Category",
+                  flex: 1,
+                  render: (a: ProfileAllergyWithName) => (a.category ? ALLERGY_CATEGORY_LABELS[a.category] : "—"),
+                },
+                {
+                  header: "Severity",
+                  flex: 1.3,
+                  render: (a: ProfileAllergyWithName) => <SeverityPdf allergy={a} />,
+                },
+                { header: "Notes", flex: 2.2, render: (a: ProfileAllergyWithName) => a.notes || "—" },
               ]}
               rows={data.allergies}
-              emptyLabel="No allergies recorded."
+              emptyLabel="No allergies or adverse reactions recorded."
             />
           </View>
 

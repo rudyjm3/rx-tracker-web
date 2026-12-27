@@ -7,6 +7,9 @@ import { toast } from "sonner";
 import {
   ALLERGY_CATEGORIES,
   ALLERGY_CATEGORY_LABELS,
+  ALLERGY_LIST_TITLE,
+  ALLERGY_TYPE_DESCRIPTIONS,
+  ALLERGY_TYPES,
   ALLERGY_SEVERITIES,
   ALLERGY_SEVERITY_LABELS,
   ALLERGY_TYPE_LABELS,
@@ -69,10 +72,10 @@ export function AllergyPanel({ profileId, showTitle = true }: AllergyPanelProps)
   // bar on the right; the Add button sits centered under the list.
   return (
     <div className="flex flex-col gap-3">
-      {showTitle && <h2 className="text-base font-bold text-brand-navy">Allergies &amp; Intolerances</h2>}
+      {showTitle && <h2 className="text-base font-bold text-brand-navy">{ALLERGY_LIST_TITLE}</h2>}
 
       {allergies.length === 0 ? (
-        <p className="text-center text-sm text-brand-text-muted">No allergies recorded.</p>
+        <p className="text-center text-sm text-brand-text-muted">Nothing recorded yet.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {allergies.map((a) => {
@@ -126,7 +129,7 @@ export function AllergyPanel({ profileId, showTitle = true }: AllergyPanelProps)
         <DialogContent>
           {editing !== null && (
             <DialogHeader>
-              <DialogTitle>Allergies &amp; Intolerances</DialogTitle>
+              <DialogTitle>{ALLERGY_LIST_TITLE}</DialogTitle>
             </DialogHeader>
           )}
           {editing !== null && (
@@ -179,6 +182,8 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
 }
 
 interface AllergyFormProps {
+  /** Start a new medication entry, e.g. from the discontinue flow. */
+  prefill?: { medicationName: string; allergyType: AllergyType };
   profileId: string | null;
   existing: ProfileAllergyWithName | null;
   catalog: { id: string; name: string }[];
@@ -186,20 +191,24 @@ interface AllergyFormProps {
   onCancel: () => void;
 }
 
-function AllergyForm({ profileId, existing, catalog, onSaved, onCancel }: AllergyFormProps) {
+export function AllergyForm({ profileId, existing, catalog, onSaved, onCancel, prefill }: AllergyFormProps) {
   const initialCatalogId = existing?.allergy_catalog_id ?? null;
   // Substance = pick from the catalog (or enter a new one); Medication = type
   // a name, with suggestions from the active medications list.
-  const [medicationMode, setMedicationMode] = useState(false);
+  const [medicationMode, setMedicationMode] = useState(Boolean(prefill) && !existing);
   const [catalogSelection, setCatalogSelection] = useState(initialCatalogId ?? NEW_ENTRY_VALUE);
   const [newName, setNewName] = useState("");
-  const [medName, setMedName] = useState("");
-  const [allergyType, setAllergyType] = useState<AllergyType>(existing?.allergy_type ?? "allergy");
+  const [medName, setMedName] = useState(prefill?.medicationName ?? "");
+  const [allergyType, setAllergyType] = useState<AllergyType>(
+    prefill?.allergyType ?? existing?.allergy_type ?? "allergy",
+  );
   const [lifeThreatening, setLifeThreatening] = useState(existing?.life_threatening ?? false);
   const [severity, setSeverity] = useState<AllergySeverity | "">(existing?.severity ?? "");
-  const [category, setCategory] = useState<AllergyCategory | "">(existing?.category ?? "");
+  const [category, setCategory] = useState<AllergyCategory | "">(
+    existing?.category ?? (prefill ? "drug" : ""),
+  );
   const [notes, setNotes] = useState(existing?.notes ?? "");
-  const [isActive, setIsActive] = useState(existing?.is_active ?? true);
+  const [isActive, setIsActive] = useState(prefill ? true : (existing?.is_active ?? true));
   const [infoOpen, setInfoOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -240,7 +249,7 @@ function AllergyForm({ profileId, existing, catalog, onSaved, onCancel }: Allerg
       }
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save allergy");
+      setError(err instanceof Error ? err.message : "Couldn't save");
       setSaving(false);
     }
   }
@@ -251,10 +260,10 @@ function AllergyForm({ profileId, existing, catalog, onSaved, onCancel }: Allerg
     setError(null);
     try {
       await deleteAllergy(existing.id);
-      toast.success("Allergy removed");
+      toast.success("Removed from the list");
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't remove allergy");
+      setError(err instanceof Error ? err.message : "Couldn't remove");
       setSaving(false);
     }
   }
@@ -347,15 +356,15 @@ function AllergyForm({ profileId, existing, catalog, onSaved, onCancel }: Allerg
             <GroupLabel>Type</GroupLabel>
             <button
               type="button"
-              aria-label="Allergy versus intolerance"
+              aria-label="What the types mean"
               onClick={() => setInfoOpen(true)}
               className="text-brand-deep-blue"
             >
               <Info size={16} aria-hidden="true" />
             </button>
           </div>
-          <div className="flex gap-2">
-            {(["allergy", "intolerance"] as AllergyType[]).map((t) => (
+          <div className="flex flex-wrap gap-2">
+            {ALLERGY_TYPES.map((t) => (
               <Chip key={t} label={ALLERGY_TYPE_LABELS[t]} selected={allergyType === t} onClick={() => setAllergyType(t)} />
             ))}
           </div>
@@ -438,20 +447,14 @@ function AllergyForm({ profileId, existing, catalog, onSaved, onCancel }: Allerg
       <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Allergy vs Intolerance</DialogTitle>
+            <DialogTitle>Which type should I choose?</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3 text-sm leading-6 text-brand-text">
-            <p>
-              Choose <strong>Allergy</strong> when a reaction involves the immune system, since this covers
-              symptoms such as hives, swelling, trouble breathing, or anaphylaxis, and even small amounts can
-              trigger a response. If a reaction has ever been sudden, severe, or life-threatening, select Allergy
-              so it&apos;s flagged appropriately.
-            </p>
-            <p>
-              Choose <strong>Intolerance</strong> when the body has trouble processing a substance without immune
-              involvement, since this usually leads to milder digestive or discomfort symptoms like bloating, gas,
-              or headaches, and the reaction often depends on how much was consumed.
-            </p>
+            {ALLERGY_TYPES.map((t) => (
+              <p key={t}>
+                <strong>{ALLERGY_TYPE_LABELS[t]}:</strong> {ALLERGY_TYPE_DESCRIPTIONS[t]}
+              </p>
+            ))}
           </div>
         </DialogContent>
       </Dialog>

@@ -22,7 +22,7 @@ import {
 import { Field, inputClass } from "@/components/ui/Field";
 import { buttonVariants } from "@/components/ui/Button";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
-import { getProfileAllergies } from "@/lib/allergies";
+import { ALLERGY_LIST_TITLE, getProfileAllergies } from "@/lib/allergies";
 import { getActiveMedications } from "@/lib/medications";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -161,8 +161,8 @@ export function ProfileClient() {
       />
       <NavCard
         icon={<ShieldAlert size={20} aria-hidden="true" />}
-        title="Allergies & Intolerances"
-        detail={`${allergyCount} ${allergyCount === 1 ? "allergy" : "allergies"}`}
+        title={ALLERGY_LIST_TITLE}
+        detail={`${allergyCount} ${allergyCount === 1 ? "item" : "items"}`}
         onClick={() => setAllergiesOpen(true)}
       />
 
@@ -226,7 +226,7 @@ export function ProfileClient() {
       <Dialog open={allergiesOpen} onOpenChange={setAllergiesOpen}>
         <DialogContent sheet onSheetDismiss={() => setAllergiesOpen(false)}>
           <DialogHeader>
-            <DialogTitle>Allergies &amp; Intolerances</DialogTitle>
+            <DialogTitle>{ALLERGY_LIST_TITLE}</DialogTitle>
           </DialogHeader>
           <AllergyPanel profileId={null} showTitle={false} />
         </DialogContent>
