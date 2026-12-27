@@ -29,6 +29,8 @@ import {
 import { deleteAvatarIfManaged, uploadAvatar } from "@/lib/user-profile";
 import { calculateAge, fallbackDisplayName } from "@/lib/utils";
 import type { FamilyProfile } from "@/lib/types/profile";
+import { HeightField } from "@/components/profile/HeightField";
+import { heightChanged, heightDraft, parseHeight } from "@/lib/height";
 
 export function FamilyClient() {
   const queryClient = useQueryClient();
@@ -213,10 +215,9 @@ function FamilyMemberForm({ existing, onSaved, onCancel }: FamilyMemberFormProps
   const [displayName, setDisplayName] = useState(existing?.display_name ?? "");
   const [relationship, setRelationship] = useState(existing?.relationship ?? "");
   const [birthDate, setBirthDate] = useState(existing?.birth_date ?? "");
-  const [heightValue, setHeightValue] = useState(
-    existing?.height_value != null ? String(existing.height_value) : "",
+  const [height, setHeight] = useState(() =>
+    heightDraft({ value: existing?.height_value, unit: existing?.height_unit }),
   );
-  const [heightUnit, setHeightUnit] = useState(existing?.height_unit ?? "in");
   const [weightValue, setWeightValue] = useState(
     existing?.weight_value != null ? String(existing.weight_value) : "",
   );
@@ -237,13 +238,10 @@ function FamilyMemberForm({ existing, onSaved, onCancel }: FamilyMemberFormProps
       if (birthDate && birthDate > today) {
         throw new Error("Birthdate cannot be in the future.");
       }
-      const heightNum = heightValue.trim() ? Number(heightValue) : null;
-      if (heightNum !== null) {
-        const bounds = heightUnit === "cm" ? [50, 274] : [20, 108];
-        if (heightNum < bounds[0] || heightNum > bounds[1]) {
-          throw new Error("Height value is out of range.");
-        }
-      }
+      const storedHeight = { value: existing?.height_value, unit: existing?.height_unit };
+      const parsedHeight = parseHeight(height, storedHeight);
+      if (!parsedHeight.ok) throw new Error(parsedHeight.error);
+      const heightNum = parsedHeight.value;
 
       const weightNum = weightValue.trim() ? Number(weightValue) : null;
       if (weightNum !== null) {
@@ -253,9 +251,7 @@ function FamilyMemberForm({ existing, onSaved, onCancel }: FamilyMemberFormProps
         }
       }
 
-      const heightChanged =
-        heightNum !== (existing?.height_value ?? null) ||
-        (heightNum !== null && heightUnit !== (existing?.height_unit ?? "in"));
+      const heightIsNew = heightChanged(height, storedHeight);
       const weightChanged =
         weightNum !== (existing?.weight_value ?? null) ||
         (weightNum !== null && weightUnit !== (existing?.weight_unit ?? "lb"));
@@ -277,9 +273,9 @@ function FamilyMemberForm({ existing, onSaved, onCancel }: FamilyMemberFormProps
         relationship: relationship || null,
         birth_date: birthDate || null,
         height_value: heightNum,
-        height_unit: heightUnit,
+        height_unit: heightNum !== null ? parsedHeight.unit : null,
         height_updated_at:
-          heightNum === null ? null : heightChanged ? new Date().toISOString() : (existing?.height_updated_at ?? null),
+          heightNum === null ? null : heightIsNew ? new Date().toISOString() : (existing?.height_updated_at ?? null),
         weight_value: weightNum,
         weight_unit: weightUnit,
         weight_updated_at:
@@ -363,26 +359,7 @@ function FamilyMemberForm({ existing, onSaved, onCancel }: FamilyMemberFormProps
             onChange={(e) => setBirthDate(e.target.value)}
           />
         </Field>
-        <Field label="Height">
-          <div className="flex items-center gap-3">
-            <input
-              type="number"
-              step="0.1"
-              min="0"
-              className={`${inputClass} w-28`}
-              value={heightValue}
-              onChange={(e) => setHeightValue(e.target.value)}
-            />
-            <select
-              className={inputClass}
-              value={heightUnit}
-              onChange={(e) => setHeightUnit(e.target.value)}
-            >
-              <option value="in">in</option>
-              <option value="cm">cm</option>
-            </select>
-          </div>
-        </Field>
+        <HeightField draft={height} onChange={setHeight} />
         <Field label="Weight">
           <div className="flex items-center gap-3">
             <input
