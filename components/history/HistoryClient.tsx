@@ -219,6 +219,13 @@ function HistoryList({
         <ol className="flex flex-col gap-2">
           {entries.map((row) => {
             const lateMin = row.status === "taken" ? minutesLate(row, graceMinutes) : null;
+            const statusBadge = (
+              <Badge variant={badgeVariantFor(row, graceMinutes)}>
+                {row.status === "taken" && lateMin !== null
+                  ? `Taken (${formatLate(lateMin)})`
+                  : undefined}
+              </Badge>
+            );
             return (
               <li
                 key={row.id}
@@ -228,9 +235,10 @@ function HistoryList({
                   <div className="flex flex-wrap items-center gap-2">
                     <MedicationNameWithDose
                       medication={row.medications}
-                      className="font-medium text-brand-text"
+                      className="min-w-0 break-words font-medium text-brand-text"
                     />
                   </div>
+                  <div className="mt-1 sm:hidden">{statusBadge}</div>
                   <p className="text-sm text-brand-text-muted">
                     {row.scheduled_for_date} · {to12h(row.scheduled_time.slice(0, 5))}
                   </p>
@@ -242,12 +250,8 @@ function HistoryList({
                   )}
                   {row.note && <p className="mt-1 text-sm text-brand-text-muted">{row.note}</p>}
                 </div>
-                <div className="flex flex-col items-end gap-1.5">
-                  <Badge variant={badgeVariantFor(row, graceMinutes)}>
-                    {row.status === "taken" && lateMin !== null
-                      ? `Taken (${formatLate(lateMin)})`
-                      : undefined}
-                  </Badge>
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  <div className="hidden sm:block">{statusBadge}</div>
                   <button
                     type="button"
                     onClick={() => handleEdit(row)}
