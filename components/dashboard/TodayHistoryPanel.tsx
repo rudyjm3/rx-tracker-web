@@ -120,6 +120,13 @@ export function TodayHistoryPanel({
             const lateMin = row.status === "taken" ? minutesLate(row, graceMinutes) : null;
             const medication = allMedications.find((m) => m.id === row.medication_id);
             const isSystemNote = row.note.startsWith("Auto-");
+            const statusBadge = (
+              <Badge variant={badgeVariantFor(row, graceMinutes)}>
+                {row.status === "taken" && lateMin !== null
+                  ? `Taken (${formatLate(lateMin)})`
+                  : undefined}
+              </Badge>
+            );
             return (
               <li
                 key={row.id}
@@ -133,9 +140,10 @@ export function TodayHistoryPanel({
                     <div className="flex flex-wrap items-center gap-2">
                       <MedicationNameWithDose
                         medication={row.medications}
-                        className="font-medium text-brand-text"
+                        className="min-w-0 break-words font-medium text-brand-text"
                       />
                     </div>
+                    <div className="mt-1 sm:hidden">{statusBadge}</div>
                     {(row.pain_level !== null || row.mood_level !== null) && (
                       <div className="mt-1 flex flex-wrap items-center gap-2">
                         {row.pain_level !== null && <ScoreBadge type="pain" level={row.pain_level} />}
@@ -148,11 +156,7 @@ export function TodayHistoryPanel({
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  <Badge variant={badgeVariantFor(row, graceMinutes)}>
-                    {row.status === "taken" && lateMin !== null
-                      ? `Taken (${formatLate(lateMin)})`
-                      : undefined}
-                  </Badge>
+                  <div className="hidden sm:block">{statusBadge}</div>
                   {medication?.active && (
                     <button
                       type="button"
