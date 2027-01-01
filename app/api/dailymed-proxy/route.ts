@@ -224,6 +224,7 @@ async function handleNdcSearch(term: string) {
         doseAmount: s.doseAmount,
         doseUnit: s.doseUnit,
         setId: s.setId,
+        doseForm: s.doseForm,
       })),
     });
   } catch {
