@@ -48,7 +48,7 @@ export function DailyMedAutocomplete() {
   const nameField = register("name");
 
   // A suggestion is a shortcut, not a lock: it fills the name (without the
-  // strength) and, separately, the dose amount/unit and the matched SPL set
+  // strength) and, separately, the dose amount/unit, form and matched SPL set
   // id — all of which stay editable. Fields the suggestion has no value for
   // (a concentration like "1 mg/mL", or a drug with no listed strength) are
   // left as the user had them.
@@ -59,6 +59,7 @@ export function DailyMedAutocomplete() {
       setValue("doseAmount", String(suggestion.doseAmount), opts);
       setValue("doseUnit", suggestion.doseUnit, opts);
     }
+    if (suggestion.doseForm) setValue("doseForm", suggestion.doseForm, opts);
     setValue("dailymedSetId", suggestion.setId ?? "", opts);
     setTerm(suggestion.name);
     setOpen(false);

@@ -46,6 +46,7 @@ export interface DrugSuggestion {
   doseAmount: number | null;
   doseUnit: string | null;
   setId: string | null;
+  doseForm: string | null;
 }
 
 // Name + strength suggestions ("Risperidone 3mg") from openFDA's NDC
